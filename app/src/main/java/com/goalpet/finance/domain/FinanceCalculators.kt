@@ -1,0 +1,196 @@
+package com.goalpet.finance.domain
+
+import com.goalpet.finance.data.local.AppDatabase
+import com.goalpet.finance.data.local.PetSpecies
+import com.goalpet.finance.data.local.TransactionType
+import java.text.NumberFormat
+import java.time.LocalDate
+import java.util.Locale
+import kotlin.math.ceil
+import kotlin.math.max
+import kotlin.math.roundToLong
+
+fun formatVnd(amount: Long): String {
+    val nf = NumberFormat.getIntegerInstance(Locale("vi", "VN"))
+    return "${nf.format(amount)}đ"
+}
+
+data class SavingsPlan(
+    val remainingAmount: Long,
+    val daysRemaining: Long,
+    val perDay: Long,
+    val perWeek: Long,
+    val perMonth: Long
+)
+
+fun calculateSavingsPlan(
+    targetAmount: Long,
+    currentBalance: Long,
+    deadlineEpochDay: Long?,
+    todayEpochDay: Long = LocalDate.now().toEpochDay()
+): SavingsPlan? {
+    if (deadlineEpochDay == null) return null
+    val remaining = (targetAmount - currentBalance).coerceAtLeast(0L)
+    val daysLeft = max(1L, deadlineEpochDay - todayEpochDay)
+    if (remaining == 0L) {
+        return SavingsPlan(0L, daysLeft, 0L, 0L, 0L)
+    }
+    val perDay = ceil(remaining.toDouble() / daysLeft.toDouble()).toLong()
+    val weeksLeft = max(1.0, daysLeft.toDouble() / 7.0)
+    val monthsLeft = max(1.0, daysLeft.toDouble() / 30.0)
+    val perWeek = ceil(remaining.toDouble() / weeksLeft).toLong()
+    val perMonth = ceil(remaining.toDouble() / monthsLeft).toLong()
+    return SavingsPlan(
+        remainingAmount = remaining,
+        daysRemaining = daysLeft,
+        perDay = perDay,
+        perWeek = perWeek,
+        perMonth = perMonth
+    )
+}
+
+data class PetStageMeta(
+    val stage: Int,
+    val thresholdPercent: Int,
+    val title: String,
+    val unlockReward: String,
+    val encouragingLine: String
+)
+
+fun petStageForPercent(percent: Int): Int = when {
+    percent >= 100 -> 4
+    percent >= 75 -> 3
+    percent >= 50 -> 2
+    percent >= 25 -> 1
+    else -> 0
+}
+
+fun getPetStageMeta(species: PetSpecies, stage: Int): PetStageMeta {
+    val safeStage = stage.coerceIn(0, 4)
+    return when (species) {
+        PetSpecies.MOCHI -> listOf(
+            PetStageMeta(0, 0, "Trứng Mây", "Tổ mây ấm áp", "Mình đang ngủ trong trứng nè! Nạp khoản đầu tiên để mình thức dậy nhé ✨"),
+            PetStageMeta(1, 25, "Mochi Sơ Sinh", "Mầm lá xanh", "Meo~ Mình nở rồi! Cảm ơn bạn đã khởi đầu hành trình tiết kiệm 💚"),
+            PetStageMeta(2, 50, "Mochi Năng Động", "Khăn choàng ấm", "Đi được nửa chặng đường rồi! Khăn mới ấm quá đi thôi ✨"),
+            PetStageMeta(3, 75, "Mochi Hào Quang", "Cánh sao & Hào quang", "Sắp chạm đích rồi! Mình cảm nhận được năng lượng tỏa sáng 🌟"),
+            PetStageMeta(4, 100, "Mochi Huyền Thoại", "Vương miện kỷ niệm", "CHÚC MỪNG! Mục tiêu đạt 100% — mình sẽ giữ mãi kỷ niệm này 👑")
+        )[safeStage]
+
+        PetSpecies.KITSUNE -> listOf(
+            PetStageMeta(0, 0, "Trứng Hoa Đào", "Ánh đèn lồng nhỏ", "Cánh hoa đào đang xoay quanh trứng... Hẹn sớm gặp bạn nhé 🌸"),
+            PetStageMeta(1, 25, "Cáo Con Tinh Nghịch", "Mầm hoa cài tai", "Yip! Mình nở rồi, cùng tiến bước về phía mục tiêu nào 🌸"),
+            PetStageMeta(2, 50, "Cáo Lữ Hành", "Khăn Sakura ấm", "50% rồi! Mục tiêu đang tiến gần từng ngày đó ✨"),
+            PetStageMeta(3, 75, "Cáo Linh Quang", "Cánh & Hào quang đào", "Đuôi mình phát sáng rồi này! Chỉ còn một chặng cuối nữa thôi 🌟"),
+            PetStageMeta(4, 100, "Cáo Đền Thần", "Vương miện vàng", "100% RỒI! Tận hưởng thành quả xứng đáng của bạn nhé 👑")
+        )[safeStage]
+
+        PetSpecies.POKO -> listOf(
+            PetStageMeta(0, 0, "Trứng Thủy Tinh", "Hồ ngọc yên bình", "Chậm mà chắc — mục tiêu vững vàng bắt đầu từ bước đầu tiên 🛡️"),
+            PetStageMeta(1, 25, "Poko Bé Bỏng", "Mai ngọc lấp lánh", "Xin chào! Chiếc mai nhỏ của mình đang cứng cáp dần lên rồi 💚"),
+            PetStageMeta(2, 50, "Poko Vững Chãi", "Khăn biển pha lê", "Nửa chặng đường an tâm! Bạn đang làm rất tuyệt vời 💎"),
+            PetStageMeta(3, 75, "Poko Bảo Hộ", "Cánh ngọc & Vầng sáng", "75% rồi! Mai ngọc tỏa sáng bảo vệ sự bình an của bạn ✨"),
+            PetStageMeta(4, 100, "Poko Đại Hộ Vệ", "Vương miện Pha Lê", "HOÀN THÀNH 100%! Bạn thật kiên định và bản lĩnh 👑")
+        )[safeStage]
+    }
+}
+
+fun getTapLines(species: PetSpecies): List<String> = when (species) {
+    PetSpecies.MOCHI -> listOf(
+        "Meo meo~ Cố lên nhé! 💚",
+        "Mỗi đồng tiết kiệm đều đáng quý ✨",
+        "Êm quá, vuốt thêm đi nào! 🐾",
+        "Bạn đang làm rất tốt đó! 🌟"
+    )
+    PetSpecies.KITSUNE -> listOf(
+        "Yip yip~ Kiên trì từng chút một là đủ rồi! 🌸",
+        "Đuôi mình mềm lắm đúng không? ✨",
+        "Mình luôn đồng hành cùng bạn! 💛"
+    )
+    PetSpecies.POKO -> listOf(
+        "Chậm mà chắc, không cần vội đâu 💚",
+        "Bình an tài chính là tuyệt nhất 💎",
+        "Mai mình sáng bóng nhờ bạn đó ✨"
+    )
+}
+
+data class ParsedQuickTransaction(
+    val type: TransactionType,
+    val amount: Long?,
+    val walletId: String,
+    val categoryGroup: String,
+    val categoryDetail: String,
+    val isUncertain: Boolean,
+    val note: String
+)
+
+private val AMOUNT_REGEX = Regex("""(\d+(?:[.,]\d+)?)\s*(tr|triệu|trieu|k|nghìn|nghin|đ|d)?""", RegexOption.IGNORE_CASE)
+
+fun parseQuickTransaction(rawInput: String): ParsedQuickTransaction? {
+    val trimmed = rawInput.trim()
+    if (trimmed.isEmpty()) return null
+    val lower = trimmed.lowercase(Locale("vi", "VN"))
+
+    val match = AMOUNT_REGEX.find(lower)
+    val amount: Long? = match?.let {
+        val numberStr = it.groupValues[1].replace(',', '.')
+        val base = numberStr.toDoubleOrNull() ?: return@let null
+        val unit = it.groupValues[2].lowercase(Locale.ROOT)
+        val multiplier = when (unit) {
+            "tr", "triệu", "trieu" -> 1_000_000.0
+            "k", "nghìn", "nghin" -> 1_000.0
+            else -> 1.0
+        }
+        (base * multiplier).roundToLong().takeIf { v -> v > 0L }
+    }
+
+    val isIncome = listOf("lương", "luong", "thưởng", "thuong", "thu nhập", "thu nhap", "freelance")
+        .any { lower.contains(it) }
+
+    if (isIncome) {
+        val detail = when {
+            lower.contains("lương") || lower.contains("luong") -> "Lương"
+            lower.contains("thưởng") || lower.contains("thuong") -> "Thưởng"
+            lower.contains("freelance") -> "Freelance"
+            else -> "Khác"
+        }
+        return ParsedQuickTransaction(
+            type = TransactionType.INCOME,
+            amount = amount,
+            walletId = AppDatabase.MAIN_WALLET_ID,
+            categoryGroup = "Thu nhập",
+            categoryDetail = detail,
+            isUncertain = amount == null,
+            note = trimmed
+        )
+    }
+
+    val matchedCategory: Pair<String, String>? = when {
+        lower.contains("ăn sáng") || lower.contains("an sang") -> "Ăn uống" to "Ăn sáng"
+        lower.contains("ăn trưa") || lower.contains("an trua") -> "Ăn uống" to "Ăn trưa"
+        lower.contains("ăn tối") || lower.contains("an toi") -> "Ăn uống" to "Ăn tối"
+        lower.contains("cà phê") || lower.contains("cafe") || lower.contains("ca phe") -> "Ăn uống" to "Cà phê"
+        lower.contains("trà sữa") || lower.contains("tra sua") -> "Ăn uống" to "Trà sữa"
+        lower.contains("xăng") || lower.contains("xang") -> "Di chuyển" to "Xăng"
+        lower.contains("taxi") || lower.contains("grab") -> "Di chuyển" to "Taxi"
+        lower.contains("gửi xe") || lower.contains("gui xe") -> "Di chuyển" to "Gửi xe"
+        lower.contains("thuê nhà") || lower.contains("thue nha") -> "Nhà ở" to "Tiền thuê nhà"
+        lower.contains("điện") || lower.contains("dien") -> "Nhà ở" to "Điện"
+        lower.contains("nước") || lower.contains("nuoc") -> "Nhà ở" to "Nước"
+        lower.contains("internet") || lower.contains("wifi") -> "Nhà ở" to "Internet"
+        lower.contains("thuốc") || lower.contains("thuoc") -> "Sức khỏe" to "Thuốc"
+        lower.contains("khám") || lower.contains("kham") -> "Sức khỏe" to "Khám bệnh"
+        lower.contains("sách") || lower.contains("sach") -> "Giáo dục" to "Sách"
+        lower.contains("phim") -> "Giải trí" to "Xem phim"
+        else -> null
+    }
+
+    return ParsedQuickTransaction(
+        type = TransactionType.EXPENSE,
+        amount = amount,
+        walletId = AppDatabase.SPENDING_WALLET_ID,
+        categoryGroup = matchedCategory?.first ?: "Ăn uống",
+        categoryDetail = matchedCategory?.second ?: "",
+        isUncertain = amount == null || matchedCategory == null,
+        note = trimmed
+    )
+}
