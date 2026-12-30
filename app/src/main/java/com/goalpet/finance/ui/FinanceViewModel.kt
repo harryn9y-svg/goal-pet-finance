@@ -5,6 +5,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.goalpet.finance.data.AppPreferences
 import com.goalpet.finance.data.AppThemeMode
+import com.goalpet.finance.data.AppVisualStyle
 import com.goalpet.finance.data.BackupSnapshot
 import com.goalpet.finance.data.FinanceRepository
 import com.goalpet.finance.data.LedgerResult
@@ -53,6 +54,9 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
 
     private val _themeMode = MutableStateFlow(prefs.getThemeMode())
     val themeMode: StateFlow<AppThemeMode> = _themeMode.asStateFlow()
+
+    private val _visualStyle = MutableStateFlow(prefs.getVisualStyle())
+    val visualStyle: StateFlow<AppVisualStyle> = _visualStyle.asStateFlow()
 
     private val _isOnboardingDone = MutableStateFlow(prefs.isOnboardingDone())
     val isOnboardingDone: StateFlow<Boolean> = _isOnboardingDone.asStateFlow()
@@ -127,6 +131,11 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
     fun setThemeMode(mode: AppThemeMode) {
         prefs.setThemeMode(mode)
         _themeMode.value = mode
+    }
+
+    fun setVisualStyle(style: AppVisualStyle) {
+        prefs.setVisualStyle(style)
+        _visualStyle.value = style
     }
 
     // --- Onboarding ---

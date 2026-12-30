@@ -1,5 +1,6 @@
 package com.goalpet.finance.ui.screens
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -44,6 +45,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -61,12 +63,17 @@ import com.goalpet.finance.domain.calculateGoalForecast
 import com.goalpet.finance.domain.calculateThreeMonthComparison
 import com.goalpet.finance.domain.formatMoney
 import com.goalpet.finance.domain.parseQuickTransaction
+import com.goalpet.finance.domain.petStageForPercent
 import com.goalpet.finance.ui.FinanceViewModel
+import com.goalpet.finance.ui.components.AppIconType
 import com.goalpet.finance.ui.components.ExpenseDonutChartSection
+import com.goalpet.finance.ui.components.ThemeAdaptiveIcon
 import com.goalpet.finance.ui.components.ThreeMonthComparisonCard
+import com.goalpet.finance.ui.components.VirtualPetAvatar
 import com.goalpet.finance.ui.i18n.AppLanguage
 import com.goalpet.finance.ui.i18n.LocalAppCurrency
 import com.goalpet.finance.ui.i18n.LocalAppStrings
+import com.goalpet.finance.ui.theme.LocalAppExtendedColors
 import java.time.Instant
 import java.time.LocalDate
 import java.time.YearMonth
@@ -120,31 +127,33 @@ fun WalletsScreen(
         }
 
         item {
-            Card(
+            val ext = LocalAppExtendedColors.current
+            Surface(
                 shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = Color(0xFF14211D))
+                border = BorderStroke(ext.cardBorderWidth, ext.cardBorderColor)
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .background(Brush.linearGradient(listOf(ext.heroStart, ext.heroEnd)))
                         .padding(18.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Text(
                         text = s.totalAssetsTitle,
                         style = MaterialTheme.typography.labelMedium,
-                        color = Color.White.copy(alpha = 0.78f)
+                        color = ext.heroOnContent.copy(alpha = 0.8f)
                     )
                     Text(
                         text = formatMoney(totalAssets, currency),
                         style = MaterialTheme.typography.headlineMedium,
                         fontWeight = FontWeight.Bold,
-                        color = Color.White
+                        color = ext.heroOnContent
                     )
                     Text(
                         text = s.localDataDisclaimer,
                         style = MaterialTheme.typography.labelMedium,
-                        color = Color.White.copy(alpha = 0.65f)
+                        color = ext.heroOnContent.copy(alpha = 0.7f)
                     )
                 }
             }
@@ -174,9 +183,11 @@ fun WalletsScreen(
             item { Text("${s.goalWalletsSection} (${goalWallets.size})", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             items(goalWallets, key = { it.id }) { gw ->
                 val goal = goals.find { it.walletId == gw.id }
+                val petStage = goal?.let { maxOf(it.highestStageUnlocked, petStageForPercent(it.displayProgressPercent)) }
                 WalletRowCard(
                     wallet = gw,
                     subtitle = s.goalWalletSubtitle,
+                    petStage = petStage,
                     onClick = {
                         if (goal != null) onGoalWalletClick(goal.id) else onWalletClick(gw.id)
                     }
@@ -233,21 +244,32 @@ fun WalletsScreen(
 }
 
 @Composable
-private fun WalletRowCard(wallet: WalletEntity, subtitle: String, onClick: () -> Unit) {
+private fun WalletRowCard(
+    wallet: WalletEntity,
+    subtitle: String,
+    petStage: Int? = null,
+    onClick: () -> Unit
+) {
     val currency = LocalAppCurrency.current
+    val ext = LocalAppExtendedColors.current
     Card(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(16.dp)
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(ext.cardBorderWidth, ext.cardBorderColor)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(14.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            if (petStage != null) {
+                VirtualPetAvatar(stage = petStage, size = 38.dp)
+            }
             Column(modifier = Modifier.weight(1f)) {
                 Text("${wallet.icon} ${wallet.name}", style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(subtitle, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -510,6 +532,7 @@ private fun TransactionRowItem(
                 }
                 Text(subtitle, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
+            val ext = LocalAppExtendedColors.current
             val amountStr = when (tx.type) {
                 TransactionType.INCOME -> "+${formatMoney(tx.amount, currency)}"
                 TransactionType.EXPENSE -> "-${formatMoney(tx.amount, currency)}"
@@ -517,8 +540,8 @@ private fun TransactionRowItem(
             }
             val amountColor = when (tx.type) {
                 TransactionType.INCOME -> MaterialTheme.colorScheme.primary
-                TransactionType.EXPENSE -> Color(0xFF3B5B76)
-                TransactionType.TRANSFER -> Color(0xFF5C6BC0)
+                TransactionType.EXPENSE -> ext.expenseAccent
+                TransactionType.TRANSFER -> ext.transferAccent
             }
             Text(amountStr, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = amountColor)
         }
@@ -533,6 +556,7 @@ fun InsightsScreen(
 ) {
     val s = LocalAppStrings.current
     val currency = LocalAppCurrency.current
+    val ext = LocalAppExtendedColors.current
     val language by viewModel.language.collectAsState()
     val isVi = language == AppLanguage.VI
     val transactions by viewModel.transactions.collectAsState()
@@ -572,7 +596,7 @@ fun InsightsScreen(
             }
         }
 
-        // Phase-2 Quick Tools Strip (Optional Budgets + Recurring)
+        // Phase-2 Quick Tools Strip (Optional Budgets + Recurring) with Theme-Adaptive Icons
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 OutlinedButton(
@@ -580,20 +604,28 @@ fun InsightsScreen(
                     modifier = Modifier.weight(1f),
                     shape = RoundedCornerShape(12.dp)
                 ) {
-                    Text(if (isVi) "🎯 Ngân sách mềm" else "🎯 Soft Budgets", maxLines = 1)
+                    ThemeAdaptiveIcon(type = AppIconType.BUDGET, selected = false, size = 18.dp)
+                    Spacer(Modifier.width(6.dp))
+                    Text(if (isVi) "Ngân sách mềm" else "Soft Budgets", maxLines = 1)
                 }
                 OutlinedButton(
                     onClick = onOpenRecurring,
                     modifier = Modifier.weight(1f),
                     shape = RoundedCornerShape(12.dp)
                 ) {
-                    Text(if (isVi) "🔁 Định kỳ" else "🔁 Recurring", maxLines = 1)
+                    ThemeAdaptiveIcon(type = AppIconType.RECURRING, selected = false, size = 18.dp)
+                    Spacer(Modifier.width(6.dp))
+                    Text(if (isVi) "Định kỳ" else "Recurring", maxLines = 1)
                 }
             }
         }
 
         item {
-            Card(shape = RoundedCornerShape(18.dp)) {
+            Card(
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(ext.cardBorderWidth, ext.cardBorderColor)
+            ) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(s.cashflowTitle, style = MaterialTheme.typography.titleMedium)
                     val maxVal = maxOf(totalIncome, totalExpense, 1L).toFloat()
@@ -602,11 +634,11 @@ fun InsightsScreen(
                         progress = { (totalIncome / maxVal).coerceIn(0f, 1f) },
                         modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(999.dp))
                     )
-                    Text("${s.expensePrefix}: -${formatMoney(totalExpense, currency)}", style = MaterialTheme.typography.labelMedium, color = Color(0xFF3B5B76))
+                    Text("${s.expensePrefix}: -${formatMoney(totalExpense, currency)}", style = MaterialTheme.typography.labelMedium, color = ext.expenseAccent)
                     LinearProgressIndicator(
                         progress = { (totalExpense / maxVal).coerceIn(0f, 1f) },
                         modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(999.dp)),
-                        color = Color(0xFF3B5B76)
+                        color = ext.expenseAccent
                     )
                 }
             }
@@ -843,10 +875,37 @@ fun AddTransactionScreen(
             value = amountText,
             onValueChange = { amountText = it.filter(Char::isDigit) },
             label = { Text("${s.amountVndLabel} (${currency.code}) *") },
+            supportingText = {
+                val parsedAmt = amountText.toLongOrNull() ?: 0L
+                if (parsedAmt > 0L) {
+                    Text(
+                        text = formatMoney(parsedAmt, currency),
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
         )
+
+        // Quick Amount Chips (+50k, +100k, +200k, +500k)
+        Row(
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            listOf(50_000L to "+50k", 100_000L to "+100k", 200_000L to "+200k", 500_000L to "+500k").forEach { (delta, label) ->
+                FilterChip(
+                    selected = false,
+                    onClick = {
+                        val current = amountText.toLongOrNull() ?: 0L
+                        amountText = (current + delta).toString()
+                    },
+                    label = { Text(label) }
+                )
+            }
+        }
 
         // Date Selector Chips
         Row(

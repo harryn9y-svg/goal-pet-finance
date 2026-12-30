@@ -18,6 +18,17 @@ enum class AppThemeMode(val code: String) {
     }
 }
 
+enum class AppVisualStyle(val code: String) {
+    CALM_SAGE("calm_sage"),
+    OBSIDIAN_LUXURY("obsidian_luxury"),
+    WARM_BENTO("warm_bento");
+
+    companion object {
+        fun fromCode(code: String?): AppVisualStyle =
+            entries.find { it.code == code } ?: CALM_SAGE
+    }
+}
+
 class AppPreferences(context: Context) {
 
     private val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -41,6 +52,13 @@ class AppPreferences(context: Context) {
 
     fun setThemeMode(mode: AppThemeMode) {
         prefs.edit().putString(KEY_THEME_MODE, mode.code).apply()
+    }
+
+    fun getVisualStyle(): AppVisualStyle =
+        AppVisualStyle.fromCode(prefs.getString(KEY_VISUAL_STYLE, AppVisualStyle.CALM_SAGE.code))
+
+    fun setVisualStyle(style: AppVisualStyle) {
+        prefs.edit().putString(KEY_VISUAL_STYLE, style.code).apply()
     }
 
     fun isOnboardingDone(): Boolean = prefs.getBoolean(KEY_ONBOARDING_DONE, false)
@@ -169,6 +187,7 @@ class AppPreferences(context: Context) {
         private const val KEY_LANGUAGE = "app_language"
         private const val KEY_CURRENCY = "app_currency"
         private const val KEY_THEME_MODE = "app_theme_mode"
+        private const val KEY_VISUAL_STYLE = "app_visual_style"
         private const val KEY_ONBOARDING_DONE = "onboarding_done"
         private const val KEY_PIN_SALT = "pin_salt"
         private const val KEY_PIN_HASH = "pin_hash"

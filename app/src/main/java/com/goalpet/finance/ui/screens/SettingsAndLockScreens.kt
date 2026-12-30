@@ -397,6 +397,8 @@ fun SettingsScreen(
     onBack: () -> Unit,
     themeMode: AppThemeMode? = null,
     onThemeModeChange: ((AppThemeMode) -> Unit)? = null,
+    visualStyle: com.goalpet.finance.data.AppVisualStyle? = null,
+    onVisualStyleChange: ((com.goalpet.finance.data.AppVisualStyle) -> Unit)? = null,
     onSavePinWithRecovery: ((String) -> String)? = null,
     onRegenerateRecoveryCode: (() -> String)? = null,
     onExportBackup: () -> Unit = {},
@@ -418,6 +420,8 @@ fun SettingsScreen(
 
     var localThemeMode by remember { mutableStateOf(prefs.getThemeMode()) }
     val activeThemeMode = themeMode ?: localThemeMode
+    var localVisualStyle by remember { mutableStateOf(prefs.getVisualStyle()) }
+    val activeVisualStyle = visualStyle ?: localVisualStyle
 
     var showPinSetupDialog by remember { mutableStateOf(false) }
     var showDisablePinDialog by remember { mutableStateOf(false) }
@@ -519,6 +523,56 @@ fun SettingsScreen(
                                 Text(
                                     text = label,
                                     fontWeight = if (activeThemeMode == mode) FontWeight.SemiBold else FontWeight.Normal,
+                                    maxLines = 1
+                                )
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
+        }
+
+        // Visual Style / Skin Picker (Calm Sage / Obsidian Luxury / Warm Neo-Bento)
+        Card(shape = RoundedCornerShape(18.dp)) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = if (isVi) "Phong cách giao diện & Icon" else "App Style & Icon Theme",
+                    style = MaterialTheme.typography.titleMedium
+                )
+                Text(
+                    text = if (isVi) "Bộ icon và màu sắc tự động đồng bộ theo phong cách bạn chọn." else "UI icons and palette automatically adapt to your selected style.",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf(
+                        com.goalpet.finance.data.AppVisualStyle.CALM_SAGE to "Sage",
+                        com.goalpet.finance.data.AppVisualStyle.OBSIDIAN_LUXURY to "Obsidian",
+                        com.goalpet.finance.data.AppVisualStyle.WARM_BENTO to "Neo-Bento"
+                    ).forEach { (styleOpt, label) ->
+                        FilterChip(
+                            selected = activeVisualStyle == styleOpt,
+                            onClick = {
+                                if (onVisualStyleChange != null) {
+                                    onVisualStyleChange(styleOpt)
+                                } else {
+                                    localVisualStyle = styleOpt
+                                    prefs.setVisualStyle(styleOpt)
+                                }
+                            },
+                            label = {
+                                Text(
+                                    text = label,
+                                    fontWeight = if (activeVisualStyle == styleOpt) FontWeight.SemiBold else FontWeight.Normal,
                                     maxLines = 1
                                 )
                             },

@@ -39,6 +39,8 @@ import com.goalpet.finance.MainActivity
 import com.goalpet.finance.data.AppThemeMode
 import com.goalpet.finance.data.local.PetSpecies
 import com.goalpet.finance.data.local.TransactionType
+import com.goalpet.finance.ui.components.AppIconType
+import com.goalpet.finance.ui.components.ThemeAdaptiveIcon
 import com.goalpet.finance.ui.i18n.AppLanguage
 import com.goalpet.finance.ui.i18n.LocalAppCurrency
 import com.goalpet.finance.ui.i18n.LocalAppStrings
@@ -70,13 +72,14 @@ import java.time.Instant
 import java.time.YearMonth
 import java.time.ZoneId
 
-private data class BottomTab(val route: String, val label: String, val emoji: String)
+private data class BottomTab(val route: String, val label: String, val iconType: AppIconType)
 
 @Composable
 fun GoalPetApp(viewModel: FinanceViewModel = viewModel()) {
     val language by viewModel.language.collectAsState()
     val currency by viewModel.currency.collectAsState()
     val themeMode by viewModel.themeMode.collectAsState()
+    val visualStyle by viewModel.visualStyle.collectAsState()
     val isOnboardingDone by viewModel.isOnboardingDone.collectAsState()
     val isUnlocked by viewModel.isUnlocked.collectAsState()
     val goals by viewModel.goals.collectAsState()
@@ -107,7 +110,7 @@ fun GoalPetApp(viewModel: FinanceViewModel = viewModel()) {
         }
     }
 
-    GoalPetFinanceTheme(darkTheme = darkTheme) {
+    GoalPetFinanceTheme(darkTheme = darkTheme, visualStyle = visualStyle) {
         CompositionLocalProvider(
             LocalAppStrings provides strings,
             LocalAppCurrency provides currency
@@ -183,10 +186,10 @@ fun GoalPetApp(viewModel: FinanceViewModel = viewModel()) {
 
             val tabs = remember(strings) {
                 listOf(
-                    BottomTab("goals", strings.tabGoals, "🎯"),
-                    BottomTab("wallets", strings.tabWallets, "👛"),
-                    BottomTab("transactions", strings.tabTransactions, "🧾"),
-                    BottomTab("insights", strings.tabInsights, "📊")
+                    BottomTab("goals", strings.tabGoals, AppIconType.GOALS),
+                    BottomTab("wallets", strings.tabWallets, AppIconType.WALLETS),
+                    BottomTab("transactions", strings.tabTransactions, AppIconType.TRANSACTIONS),
+                    BottomTab("insights", strings.tabInsights, AppIconType.INSIGHTS)
                 )
             }
             val showChrome = currentRoute in tabs.map { it.route }
@@ -208,16 +211,22 @@ fun GoalPetApp(viewModel: FinanceViewModel = viewModel()) {
                             contentColor = MaterialTheme.colorScheme.onPrimary,
                             shape = RoundedCornerShape(16.dp)
                         ) {
-                            Text("+", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                            ThemeAdaptiveIcon(
+                                type = AppIconType.PLUS,
+                                selected = true,
+                                size = 24.dp,
+                                tint = MaterialTheme.colorScheme.onPrimary
+                            )
                         }
                     }
                 },
                 bottomBar = {
                     if (showChrome) {
-                        NavigationBar {
+                        NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
                             tabs.forEach { tab ->
+                                val isSelected = currentRoute == tab.route
                                 NavigationBarItem(
-                                    selected = currentRoute == tab.route,
+                                    selected = isSelected,
                                     onClick = {
                                         navController.navigate(tab.route) {
                                             popUpTo(navController.graph.findStartDestination().id) {
@@ -227,7 +236,13 @@ fun GoalPetApp(viewModel: FinanceViewModel = viewModel()) {
                                             restoreState = true
                                         }
                                     },
-                                    icon = { Text(tab.emoji) },
+                                    icon = {
+                                        ThemeAdaptiveIcon(
+                                            type = tab.iconType,
+                                            selected = isSelected,
+                                            size = 24.dp
+                                        )
+                                    },
                                     label = { Text(tab.label) }
                                 )
                             }
@@ -300,6 +315,8 @@ fun GoalPetApp(viewModel: FinanceViewModel = viewModel()) {
                                 onBack = { navController.popBackStack() },
                                 themeMode = themeMode,
                                 onThemeModeChange = viewModel::setThemeMode,
+                                visualStyle = visualStyle,
+                                onVisualStyleChange = viewModel::setVisualStyle,
                                 onSavePinWithRecovery = viewModel::saveNewPinWithRecovery,
                                 onRegenerateRecoveryCode = viewModel::regenerateRecoveryCode,
                                 onExportBackup = { exportLauncher.launch("goalpet-backup.json") },

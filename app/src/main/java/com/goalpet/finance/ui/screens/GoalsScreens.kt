@@ -57,9 +57,12 @@ import com.goalpet.finance.domain.getPetStageMeta
 import com.goalpet.finance.domain.getTapLines
 import com.goalpet.finance.domain.petStageForPercent
 import com.goalpet.finance.ui.FinanceViewModel
+import com.goalpet.finance.ui.components.AppIconType
+import com.goalpet.finance.ui.components.ThemeAdaptiveIcon
 import com.goalpet.finance.ui.components.VirtualPetAvatar
 import com.goalpet.finance.ui.i18n.LocalAppCurrency
 import com.goalpet.finance.ui.i18n.LocalAppStrings
+import com.goalpet.finance.ui.theme.LocalAppExtendedColors
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -76,6 +79,7 @@ fun GoalsHomeScreen(
 ) {
     val s = LocalAppStrings.current
     val currency = LocalAppCurrency.current
+    val ext = LocalAppExtendedColors.current
     val goals by viewModel.goals.collectAsState()
     val totalGoalAllocated by viewModel.totalGoalAllocated.collectAsState()
     val latestMilestone by viewModel.latestMilestone.collectAsState()
@@ -115,11 +119,16 @@ fun GoalsHomeScreen(
                             .size(40.dp)
                             .clip(RoundedCornerShape(12.dp))
                             .clickable(onClick = onSettingsClick),
-                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        color = MaterialTheme.colorScheme.surface,
+                        border = androidx.compose.foundation.BorderStroke(ext.cardBorderWidth, ext.cardBorderColor),
                         shape = RoundedCornerShape(12.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
-                            Text("⚙️")
+                            ThemeAdaptiveIcon(
+                                type = AppIconType.SETTINGS,
+                                selected = false,
+                                size = 20.dp
+                            )
                         }
                     }
                     Button(
@@ -134,13 +143,18 @@ fun GoalsHomeScreen(
         }
 
         item(key = "hero") {
-            Card(
+            Surface(
                 shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primary)
+                border = androidx.compose.foundation.BorderStroke(ext.cardBorderWidth, ext.cardBorderColor)
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .background(
+                            androidx.compose.ui.graphics.Brush.linearGradient(
+                                listOf(ext.heroStart, ext.heroEnd)
+                            )
+                        )
                         .padding(18.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
@@ -151,25 +165,26 @@ fun GoalsHomeScreen(
                         Text(
                             text = s.totalAllocatedToGoals,
                             style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.88f)
+                            color = ext.heroOnContent.copy(alpha = 0.85f)
                         )
                         Text(
                             text = "${activeGoals.size} ${s.activeCountSuffix}",
                             style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onPrimary
+                            fontWeight = FontWeight.SemiBold,
+                            color = ext.heroOnContent
                         )
                     }
                     Text(
                         text = formatMoney(totalGoalAllocated, currency),
                         style = MaterialTheme.typography.headlineMedium,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onPrimary
+                        color = ext.heroOnContent
                     )
                     latestMilestone?.let { ms ->
                         Text(
                             text = "★ ${ms.label}",
                             style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.9f),
+                            color = ext.heroOnContent.copy(alpha = 0.9f),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -753,8 +768,7 @@ fun CreateGoalScreen(
     var reason by remember { mutableStateOf("") }
     var targetText by remember { mutableStateOf("15000000") }
     var monthsText by remember { mutableStateOf("6") }
-    var selectedSpecies by remember { mutableStateOf(PetSpecies.MOCHI) }
-    var petName by remember { mutableStateOf(PetSpecies.MOCHI.defaultName) }
+    var petName by remember { mutableStateOf(if (s.isEnglish) "Peanut" else "Hạt Dẻ") }
     var selectedIcon by remember { mutableStateOf("💻") }
 
     val targetAmt = targetText.toLongOrNull() ?: 0L
@@ -781,28 +795,17 @@ fun CreateGoalScreen(
             Spacer(Modifier.width(48.dp))
         }
 
-        Row(
+        Column(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.Center
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            VirtualPetAvatar(species = selectedSpecies, stage = 1, size = 108.dp, interactive = true)
-        }
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            PetSpecies.entries.forEach { sp ->
-                FilterChip(
-                    selected = selectedSpecies == sp,
-                    onClick = {
-                        selectedSpecies = sp
-                        petName = sp.defaultName
-                    },
-                    label = { Text(sp.speciesLabel, maxLines = 1) },
-                    modifier = Modifier.weight(1f)
-                )
-            }
+            VirtualPetAvatar(species = PetSpecies.MOCHI, stage = 2, size = 112.dp, interactive = true)
+            Text(
+                text = if (s.isEnglish) "Your Hamster Companion" else "Bé Hamster đồng hành cùng mục tiêu",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -894,7 +897,7 @@ fun CreateGoalScreen(
                     icon = selectedIcon,
                     targetAmount = targetAmt,
                     deadlineEpochDay = deadlineEpoch,
-                    petSpecies = selectedSpecies,
+                    petSpecies = PetSpecies.MOCHI,
                     petName = petName,
                     onSuccess = onBack
                 )

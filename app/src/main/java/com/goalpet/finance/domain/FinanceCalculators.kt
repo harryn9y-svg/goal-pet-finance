@@ -85,107 +85,47 @@ fun petStageForPercent(percent: Int): Int = when {
 }
 
 fun getPetStageMeta(
-    species: PetSpecies,
+    species: PetSpecies = PetSpecies.MOCHI,
     stage: Int,
     isEnglish: Boolean = false
 ): PetStageMeta {
     val safeStage = stage.coerceIn(0, 4)
-    if (isEnglish) {
-        return when (species) {
-            PetSpecies.MOCHI -> listOf(
-                PetStageMeta(0, 0, "Cloud Egg", "Cozy cloud nest", "I'm napping inside my egg! Make your first deposit to wake me up ✨"),
-                PetStageMeta(1, 25, "Baby Mochi", "Tiny green sprout", "Meow~ I hatched! Thank you for starting your savings journey 💚"),
-                PetStageMeta(2, 50, "Lively Mochi", "Warm knitted scarf", "Halfway there already! This new scarf feels so cozy ✨"),
-                PetStageMeta(3, 75, "Radiant Mochi", "Star wings & aura", "Almost at the finish line! I can feel your dedication shining 🌟"),
-                PetStageMeta(4, 100, "Legendary Mochi", "Commemorative crown", "CONGRATS! 100% reached — I'll treasure this milestone forever 👑")
-            )[safeStage]
-
-            PetSpecies.KITSUNE -> listOf(
-                PetStageMeta(0, 0, "Blossom Egg", "Soft lantern glow", "Sakura petals are swirling around my egg... Can't wait to meet you 🌸"),
-                PetStageMeta(1, 25, "Playful Kitsune", "Blossom ear sprout", "Yip! I'm awake — let's take steady steps toward your goal together 🌸"),
-                PetStageMeta(2, 50, "Wandering Kitsune", "Sakura scarf", "50% already! Your goal gets closer every single day ✨"),
-                PetStageMeta(3, 75, "Luminous Kitsune", "Blossom wings & aura", "Look, my tail is glowing! Just one final stretch to go 🌟"),
-                PetStageMeta(4, 100, "Shrine Kitsune", "Golden crown", "100% COMPLETE! Enjoy the reward you worked so hard for 👑")
-            )[safeStage]
-
-            PetSpecies.POKO -> listOf(
-                PetStageMeta(0, 0, "Crystal Egg", "Calm jade pond", "Slow and steady — every strong goal begins with the very first step 🛡️"),
-                PetStageMeta(1, 25, "Little Poko", "Shimmering jade shell", "Hello! My little shell is already getting stronger 💚"),
-                PetStageMeta(2, 50, "Steady Poko", "Crystal sea scarf", "Halfway with peace of mind! You're doing wonderfully 💎"),
-                PetStageMeta(3, 75, "Guardian Poko", "Jade wings & halo", "75% reached! My jade shell glows to protect your calm progress ✨"),
-                PetStageMeta(4, 100, "Grand Guardian Poko", "Crystal Crown", "100% ACHIEVED! Your patience and consistency truly paid off 👑")
-            )[safeStage]
-        }
-    }
-    return when (species) {
-        PetSpecies.MOCHI -> listOf(
-            PetStageMeta(0, 0, "Trứng Mây", "Tổ mây ấm áp", "Mình đang ngủ trong trứng nè! Nạp khoản đầu tiên để mình thức dậy nhé ✨"),
-            PetStageMeta(1, 25, "Mochi Sơ Sinh", "Mầm lá xanh", "Meo~ Mình nở rồi! Cảm ơn bạn đã khởi đầu hành trình tiết kiệm 💚"),
-            PetStageMeta(2, 50, "Mochi Năng Động", "Khăn choàng ấm", "Đi được nửa chặng đường rồi! Khăn mới ấm quá đi thôi ✨"),
-            PetStageMeta(3, 75, "Mochi Hào Quang", "Cánh sao & Hào quang", "Sắp chạm đích rồi! Mình cảm nhận được năng lượng tỏa sáng 🌟"),
-            PetStageMeta(4, 100, "Mochi Huyền Thoại", "Vương miện kỷ niệm", "CHÚC MỪNG! Mục tiêu đạt 100% — mình sẽ giữ mãi kỷ niệm này 👑")
+    return if (isEnglish) {
+        listOf(
+            PetStageMeta(0, 0, "Acorn Crystal Egg", "Cozy glowing acorn", "Squeak~ I'm napping inside my acorn egg! Make your first deposit to hatch me ✨"),
+            PetStageMeta(1, 25, "Baby Seed Hamster", "Sunflower seed", "Squeak! I hatched with my tiny sunflower seed — let's save together 🌻"),
+            PetStageMeta(2, 50, "Chubby Coin Hamster", "Warm scarf & star coin", "Halfway there! My cheeks are full of shiny savings for your goal ✨"),
+            PetStageMeta(3, 75, "Star-Wing Hamster", "Pastel wings & aurora", "I grew little wings! Only one final stretch to reach your goal 🌟"),
+            PetStageMeta(4, 100, "Royal Crown Hamster", "Golden crown & cushion", "100% ACHIEVED! Your savings journey is forever treasured on my royal cushion 👑")
         )[safeStage]
-
-        PetSpecies.KITSUNE -> listOf(
-            PetStageMeta(0, 0, "Trứng Hoa Đào", "Ánh đèn lồng nhỏ", "Cánh hoa đào đang xoay quanh trứng... Hẹn sớm gặp bạn nhé 🌸"),
-            PetStageMeta(1, 25, "Cáo Con Tinh Nghịch", "Mầm hoa cài tai", "Yip! Mình nở rồi, cùng tiến bước về phía mục tiêu nào 🌸"),
-            PetStageMeta(2, 50, "Cáo Lữ Hành", "Khăn Sakura ấm", "50% rồi! Mục tiêu đang tiến gần từng ngày đó ✨"),
-            PetStageMeta(3, 75, "Cáo Linh Quang", "Cánh & Hào quang đào", "Đuôi mình phát sáng rồi này! Chỉ còn một chặng cuối nữa thôi 🌟"),
-            PetStageMeta(4, 100, "Cáo Đền Thần", "Vương miện vàng", "100% RỒI! Tận hưởng thành quả xứng đáng của bạn nhé 👑")
-        )[safeStage]
-
-        PetSpecies.POKO -> listOf(
-            PetStageMeta(0, 0, "Trứng Thủy Tinh", "Hồ ngọc yên bình", "Chậm mà chắc — mục tiêu vững vàng bắt đầu từ bước đầu tiên 🛡️"),
-            PetStageMeta(1, 25, "Poko Bé Bỏng", "Mai ngọc lấp lánh", "Xin chào! Chiếc mai nhỏ của mình đang cứng cáp dần lên rồi 💚"),
-            PetStageMeta(2, 50, "Poko Vững Chãi", "Khăn biển pha lê", "Nửa chặng đường an tâm! Bạn đang làm rất tuyệt vời 💎"),
-            PetStageMeta(3, 75, "Poko Bảo Hộ", "Cánh ngọc & Vầng sáng", "75% rồi! Mai ngọc tỏa sáng bảo vệ sự bình an của bạn ✨"),
-            PetStageMeta(4, 100, "Poko Đại Hộ Vệ", "Vương miện Pha Lê", "HOÀN THÀNH 100%! Bạn thật kiên định và bản lĩnh 👑")
+    } else {
+        listOf(
+            PetStageMeta(0, 0, "Trứng Hạt Dẻ Pha Lê", "Tổ hạt dẻ phát sáng", "Chít chít~ Mình đang cuộn tròn ngủ nè! Nạp khoản đầu tiên để mình nở ra nhé ✨"),
+            PetStageMeta(1, 25, "Bé Hamster Hạt Dẻ", "Hạt hướng dương nhỏ", "Chít! Mình nở rồi, cầm hạt hướng dương đồng hành cùng mục tiêu của bạn 🌻"),
+            PetStageMeta(2, 50, "Hamster Má Phính", "Khăn choàng & Đồng xu sao", "Đi được nửa chặng đường rồi! Hai má mình giữ đầy xu lấp lánh cho bạn ✨"),
+            PetStageMeta(3, 75, "Hamster Cánh Sao", "Đôi cánh & Hào quang", "Mình mọc cánh rồi nè! Chỉ còn một chặng ngắn nữa là chạm đích 🌟"),
+            PetStageMeta(4, 100, "Hamster Hoàng Gia", "Vương miện & Đệm kỷ niệm", "CHÚC MỪNG 100%! Mục tiêu hoàn thành xuất sắc — mình sẽ giữ mãi kỷ niệm này 👑")
         )[safeStage]
     }
 }
 
 fun getTapLines(
-    species: PetSpecies,
+    species: PetSpecies = PetSpecies.MOCHI,
     isEnglish: Boolean = false
-): List<String> {
-    if (isEnglish) {
-        return when (species) {
-            PetSpecies.MOCHI -> listOf(
-                "Meow meow~ Keep going, you've got this! 💚",
-                "Every bit saved brings your goal closer ✨",
-                "So cozy, give me another pat! 🐾",
-                "You're doing amazing! 🌟"
-            )
-            PetSpecies.KITSUNE -> listOf(
-                "Yip yip~ Steady little steps are more than enough! 🌸",
-                "Fluffy tail, right? Thanks for visiting! ✨",
-                "I'm always cheering right beside you! 💛"
-            )
-            PetSpecies.POKO -> listOf(
-                "Slow and steady wins with zero stress 💚",
-                "Financial peace of mind feels wonderful 💎",
-                "My shell sparkles thanks to your consistency ✨"
-            )
-        }
-    }
-    return when (species) {
-        PetSpecies.MOCHI -> listOf(
-            "Meo meo~ Cố lên nhé! 💚",
-            "Mỗi đồng tiết kiệm đều đáng quý ✨",
-            "Êm quá, vuốt thêm đi nào! 🐾",
-            "Bạn đang làm rất tốt đó! 🌟"
-        )
-        PetSpecies.KITSUNE -> listOf(
-            "Yip yip~ Kiên trì từng chút một là đủ rồi! 🌸",
-            "Đuôi mình mềm lắm đúng không? ✨",
-            "Mình luôn đồng hành cùng bạn! 💛"
-        )
-        PetSpecies.POKO -> listOf(
-            "Chậm mà chắc, không cần vội đâu 💚",
-            "Bình an tài chính là tuyệt nhất 💎",
-            "Mai mình sáng bóng nhờ bạn đó ✨"
-        )
-    }
+): List<String> = if (isEnglish) {
+    listOf(
+        "Squeak squeak~ My cheeks can hold lots of savings! 🐹",
+        "Every small deposit brings your goal closer ✨",
+        "So cozy! Pet me again anytime 🌻",
+        "You're doing amazing — keep going at your own pace 🌟"
+    )
+} else {
+    listOf(
+        "Chít chít~ Má mình còn chứa được nhiều xu lắm! 🐹",
+        "Tích tiểu thành đại — mỗi khoản nạp đều đáng quý ✨",
+        "Êm quá, vuốt ve mình thêm đi nào! 🌻",
+        "Bạn đang làm rất tốt, cứ giữ nhịp của riêng mình nhé 🌟"
+    )
 }
 
 data class ParsedQuickTransaction(
