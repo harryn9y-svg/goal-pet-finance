@@ -135,42 +135,140 @@ data class ParsedQuickTransaction(
     val categoryGroup: String,
     val categoryDetail: String,
     val isUncertain: Boolean,
-    val note: String
+    val note: String,
+    val fromWalletId: String? = null,
+    val toWalletId: String? = null
 )
 
 private val HALF_MILLION_REGEX = Regex("""(\d+)\s*(?:tr|triệu|trieu)\s*(?:rưỡi|ruoi)""", RegexOption.IGNORE_CASE)
 private val HALF_THOUSAND_REGEX = Regex("""(\d+)\s*(?:k|nghìn|nghin|ngàn|ngan)\s*(?:rưỡi|ruoi)""", RegexOption.IGNORE_CASE)
-private val AMOUNT_REGEX = Regex("""(\d+(?:[.,]\d+)?)\s*(tr|triệu|trieu|k|nghìn|nghin|ngàn|ngan|đồng|dong|đ|d)?""", RegexOption.IGNORE_CASE)
+private val THOUSANDS_SEPARATED_REGEX = Regex("""^\d{1,3}(?:[.,]\d{3})+$""")
+private val AMOUNT_REGEX = Regex(
+    """(\d{1,3}(?:[.,]\d{3})+|\d+(?:[.,]\d+)?)\s*(tr|triệu|trieu|k|nghìn|nghin|ngàn|ngan|vnđ|vnd|đồng|dong|đ|d)?""",
+    RegexOption.IGNORE_CASE
+)
 
-fun parseQuickTransaction(rawInput: String): ParsedQuickTransaction? {
+private fun normalizeVi(text: String): String {
+    val decomposed = java.text.Normalizer.normalize(text.lowercase(Locale("vi", "VN")), java.text.Normalizer.Form.NFD)
+    return decomposed
+        .replace(Regex("""\p{InCombiningDiacriticalMarks}+"""), "")
+        .replace('đ', 'd')
+}
+
+private fun parseAmountFromLower(lower: String): Long? {
+    val halfMillionMatch = HALF_MILLION_REGEX.find(lower)
+    if (halfMillionMatch != null) {
+        val base = halfMillionMatch.groupValues[1].toLongOrNull()
+        return base?.let { it * 1_000_000L + 500_000L }?.takeIf { it > 0L }
+    }
+    val halfThousandMatch = HALF_THOUSAND_REGEX.find(lower)
+    if (halfThousandMatch != null) {
+        val base = halfThousandMatch.groupValues[1].toLongOrNull()
+        return base?.let { it * 1_000L + 500L }?.takeIf { it > 0L }
+    }
+    return AMOUNT_REGEX.find(lower)?.let { match ->
+        val rawNum = match.groupValues[1]
+        val unit = match.groupValues[2].lowercase(Locale.ROOT)
+        val multiplier = when (unit) {
+            "tr", "triệu", "trieu" -> 1_000_000.0
+            "k", "nghìn", "nghin", "ngàn", "ngan" -> 1_000.0
+            else -> 1.0
+        }
+        val base = if (THOUSANDS_SEPARATED_REGEX.matches(rawNum)) {
+            // e.g. "15.000", "15,000", "1.500.000" from Vietnamese Speech-to-Text
+            rawNum.replace(".", "").replace(",", "").toDoubleOrNull()
+        } else {
+            rawNum.replace(',', '.').toDoubleOrNull()
+        } ?: return@let null
+        (base * multiplier).roundToLong().takeIf { v -> v > 0L }
+    }
+}
+
+private fun detectTransferSubWallet(
+    normalizedInput: String,
+    wallets: List<com.goalpet.finance.data.local.WalletEntity>
+): Pair<String, String>? {
+    // 1. Try matching user's active non-main wallets by exact/normalized name (longest name first)
+    val subWallets = wallets
+        .filter { !it.isArchived && it.id != AppDatabase.MAIN_WALLET_ID }
+        .sortedByDescending { it.name.length }
+
+    for (w in subWallets) {
+        val normName = normalizeVi(w.name).trim()
+        if (normName.length >= 2 && normalizedInput.contains(normName)) {
+            return w.id to w.name
+        }
+        // Also match without leading "vi " / "quy " / "muc tieu " prefix
+        val stripped = normName
+            .removePrefix("vi ")
+            .removePrefix("quy ")
+            .removePrefix("muc tieu ")
+            .trim()
+        if (stripped.length >= 3 && normalizedInput.contains(stripped)) {
+            return w.id to w.name
+        }
+    }
+
+    // 2. Fallback to built-in wallet aliases
+    return when {
+        normalizedInput.contains("tieu dung") || normalizedInput.contains("chi tieu") || normalizedInput.contains("spending") ->
+            AppDatabase.SPENDING_WALLET_ID to "Ví Tiêu dùng"
+        normalizedInput.contains("tiet kiem") || normalizedInput.contains("savings") || normalizedInput.contains("saving") ->
+            AppDatabase.SAVINGS_WALLET_ID to "Ví Tiết kiệm"
+        normalizedInput.contains("dau tu") || normalizedInput.contains("investment") || normalizedInput.contains("invest") ->
+            AppDatabase.INVESTMENT_WALLET_ID to "Ví Đầu tư"
+        else -> null
+    }
+}
+
+fun parseQuickTransaction(
+    rawInput: String,
+    wallets: List<com.goalpet.finance.data.local.WalletEntity> = emptyList()
+): ParsedQuickTransaction? {
     val trimmed = rawInput.trim()
     if (trimmed.isEmpty()) return null
     val lower = trimmed.lowercase(Locale("vi", "VN"))
+    val normalized = normalizeVi(trimmed)
 
-    val halfMillionMatch = HALF_MILLION_REGEX.find(lower)
-    val halfThousandMatch = HALF_THOUSAND_REGEX.find(lower)
-    val amount: Long? = when {
-        halfMillionMatch != null -> {
-            val base = halfMillionMatch.groupValues[1].toLongOrNull()
-            base?.let { it * 1_000_000L + 500_000L }?.takeIf { it > 0L }
-        }
-        halfThousandMatch != null -> {
-            val base = halfThousandMatch.groupValues[1].toLongOrNull()
-            base?.let { it * 1_000L + 500L }?.takeIf { it > 0L }
-        }
-        else -> {
-            AMOUNT_REGEX.find(lower)?.let {
-                val numberStr = it.groupValues[1].replace(',', '.')
-                val base = numberStr.toDoubleOrNull() ?: return@let null
-                val unit = it.groupValues[2].lowercase(Locale.ROOT)
-                val multiplier = when (unit) {
-                    "tr", "triệu", "trieu" -> 1_000_000.0
-                    "k", "nghìn", "nghin", "ngàn", "ngan" -> 1_000.0
-                    else -> 1.0
-                }
-                (base * multiplier).roundToLong().takeIf { v -> v > 0L }
-            }
-        }
+    val amount: Long? = parseAmountFromLower(lower)
+
+    val isFalseTransfer = normalized.contains("di chuyen") || normalized.contains("chuyen phat")
+    val isTransfer = !isFalseTransfer && (
+        listOf(
+            "chuyen tien", "chuyen khoan", "chuyen sang", "chuyen qua", "chuyen vao", "chuyen ve",
+            "chuyen tu", "nap vao", "nap tien", "rut tu", "rut ve", "rut tien",
+            "bo vao vi", "bo vao quy", "dua sang", "transfer", "move from", "move to", "withdraw"
+        ).any { normalized.contains(it) } ||
+            normalized.startsWith("chuyen ") ||
+            normalized.startsWith("rut ") ||
+            normalized.startsWith("nap ")
+    )
+
+    if (isTransfer) {
+        val toMain = listOf(
+            "ve vi chinh", "sang vi chinh", "qua vi chinh", "vao vi chinh",
+            "ve main", "sang main", "qua main", "vao main", "to main",
+            "rut tu", "rut ve", "withdraw"
+        ).any { normalized.contains(it) }
+
+        val matchedSub = detectTransferSubWallet(normalized, wallets)
+        val subId = matchedSub?.first
+        val subName = matchedSub?.second ?: "Ví nhỏ"
+        val fromId = if (toMain) subId else AppDatabase.MAIN_WALLET_ID
+        val toId = if (toMain) AppDatabase.MAIN_WALLET_ID else subId
+        val detail = if (toMain) "$subName → Ví chính" else "Ví chính → $subName"
+
+        return ParsedQuickTransaction(
+            type = TransactionType.TRANSFER,
+            amount = amount,
+            walletId = AppDatabase.MAIN_WALLET_ID,
+            categoryGroup = "Chuyển ví",
+            categoryDetail = detail,
+            isUncertain = amount == null || subId == null,
+            note = trimmed,
+            fromWalletId = fromId,
+            toWalletId = toId
+        )
     }
 
     val isIncome = listOf(
@@ -228,7 +326,7 @@ fun parseQuickTransaction(rawInput: String): ParsedQuickTransaction? {
 }
 
 private val SEGMENT_AMOUNT_ANCHOR_REGEX = Regex(
-    """(?:\d+\s*(?:tr|triệu|trieu|k|nghìn|nghin|ngàn|ngan)\s*(?:rưỡi|ruoi)|\d+(?:[.,]\d+)?\s*(?:tr|triệu|trieu|k|nghìn|nghin|ngàn|ngan|đồng|dong|đ|d)?)""",
+    """(?:\d+\s*(?:tr|triệu|trieu|k|nghìn|nghin|ngàn|ngan)\s*(?:rưỡi|ruoi)|(?:\d{1,3}(?:[.,]\d{3})+|\d+(?:[.,]\d+)?)\s*(?:tr|triệu|trieu|k|nghìn|nghin|ngàn|ngan|vnđ|vnd|đồng|dong|đ|d)?)""",
     RegexOption.IGNORE_CASE
 )
 
@@ -242,7 +340,10 @@ private val LEADING_CONNECTOR_REGEX = Regex(
  * amount anchors (works even when Vietnamese speech-to-text omits commas, e.g.
  * "ăn sáng 35 nghìn cà phê 45 nghìn đổ xăng 80 nghìn").
  */
-fun parseQuickTransactionList(rawInput: String): List<ParsedQuickTransaction> {
+fun parseQuickTransactionList(
+    rawInput: String,
+    wallets: List<com.goalpet.finance.data.local.WalletEntity> = emptyList()
+): List<ParsedQuickTransaction> {
     val trimmed = rawInput.trim()
     if (trimmed.isEmpty()) return emptyList()
 
@@ -255,7 +356,7 @@ fun parseQuickTransactionList(rawInput: String): List<ParsedQuickTransaction> {
     for (chunk in explicitChunks) {
         val matches = SEGMENT_AMOUNT_ANCHOR_REGEX.findAll(chunk).toList()
         if (matches.size <= 1) {
-            parseQuickTransaction(chunk)?.let { results.add(it) }
+            parseQuickTransaction(chunk, wallets)?.let { results.add(it) }
             continue
         }
         var cursor = 0
@@ -264,7 +365,7 @@ fun parseQuickTransactionList(rawInput: String): List<ParsedQuickTransaction> {
             val rawSegment = chunk.substring(cursor, end).trim()
             val cleaned = rawSegment.replace(LEADING_CONNECTOR_REGEX, "").trim()
             if (cleaned.isNotEmpty()) {
-                parseQuickTransaction(cleaned)?.let { results.add(it) }
+                parseQuickTransaction(cleaned, wallets)?.let { results.add(it) }
             }
             cursor = end
         }

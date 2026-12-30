@@ -397,6 +397,17 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
                     note = item.note,
                     timestamp = timestamp
                 )
+                TransactionType.TRANSFER -> {
+                    val fromId = item.fromWalletId ?: AppDatabase.MAIN_WALLET_ID
+                    val toId = item.toWalletId ?: AppDatabase.SAVINGS_WALLET_ID
+                    repo.recordTransfer(
+                        amount = amt,
+                        fromWalletId = fromId,
+                        toWalletId = toId,
+                        note = item.note,
+                        timestamp = timestamp
+                    )
+                }
                 else -> repo.recordExpense(
                     amount = amt,
                     walletId = expenseWalletId,

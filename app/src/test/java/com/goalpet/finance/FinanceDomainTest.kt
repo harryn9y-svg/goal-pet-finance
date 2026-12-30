@@ -152,6 +152,91 @@ class FinanceDomainTest {
     }
 
     @Test
+    fun quickParser_parsesThousandsSeparatedSpokenAmountsConsistently() {
+        val fromK = parseQuickTransaction("ăn sáng 15k")
+        val fromNghin = parseQuickTransaction("ăn sáng 15 nghìn")
+        val fromNgan = parseQuickTransaction("ăn sáng 15 ngàn")
+        val fromDotFormatted = parseQuickTransaction("ăn sáng 15.000")
+        val fromDotWithDong = parseQuickTransaction("ăn sáng 15.000 đồng")
+        val fromCommaFormatted = parseQuickTransaction("ăn sáng 15,000")
+        val fromMillionFormatted = parseQuickTransaction("thuê nhà 1.500.000")
+
+        assertEquals(15_000L, fromK?.amount)
+        assertEquals(15_000L, fromNghin?.amount)
+        assertEquals(15_000L, fromNgan?.amount)
+        assertEquals(15_000L, fromDotFormatted?.amount)
+        assertEquals(15_000L, fromDotWithDong?.amount)
+        assertEquals(15_000L, fromCommaFormatted?.amount)
+        assertEquals(1_500_000L, fromMillionFormatted?.amount)
+
+        val multi = com.goalpet.finance.domain.parseQuickTransactionList(
+            "ăn sáng 15.000 cà phê 45.000 đổ xăng 100.000"
+        )
+        assertEquals(3, multi.size)
+        assertEquals(15_000L, multi[0].amount)
+        assertEquals(45_000L, multi[1].amount)
+        assertEquals(100_000L, multi[2].amount)
+    }
+
+    @Test
+    fun quickParser_parsesVoiceTransfersBetweenMainAndOtherWallets() {
+        val customWallets = listOf(
+            com.goalpet.finance.data.local.WalletEntity(
+                id = AppDatabase.MAIN_WALLET_ID,
+                name = "Ví chính",
+                type = com.goalpet.finance.data.local.WalletType.MAIN,
+                balance = 10_000_000L,
+                icon = "🏦",
+                createdAt = 0L
+            ),
+            com.goalpet.finance.data.local.WalletEntity(
+                id = AppDatabase.SAVINGS_WALLET_ID,
+                name = "Ví Tiết kiệm",
+                type = com.goalpet.finance.data.local.WalletType.SAVINGS,
+                balance = 1_000_000L,
+                icon = "🐷",
+                createdAt = 0L
+            ),
+            com.goalpet.finance.data.local.WalletEntity(
+                id = "gw_laptop",
+                name = "Quỹ Mua Laptop",
+                type = com.goalpet.finance.data.local.WalletType.GOAL,
+                balance = 2_000_000L,
+                icon = "💻",
+                createdAt = 0L
+            )
+        )
+
+        val mainToSavings = parseQuickTransaction("chuyển 500k từ ví chính sang ví tiết kiệm", customWallets)
+        assertNotNull(mainToSavings)
+        assertEquals(TransactionType.TRANSFER, mainToSavings!!.type)
+        assertEquals(500_000L, mainToSavings.amount)
+        assertEquals(AppDatabase.MAIN_WALLET_ID, mainToSavings.fromWalletId)
+        assertEquals(AppDatabase.SAVINGS_WALLET_ID, mainToSavings.toWalletId)
+        assertFalse(mainToSavings.isUncertain)
+
+        val mainToGoal = parseQuickTransaction("chuyển 1.500.000 từ main sang mua laptop", customWallets)
+        assertNotNull(mainToGoal)
+        assertEquals(TransactionType.TRANSFER, mainToGoal!!.type)
+        assertEquals(1_500_000L, mainToGoal.amount)
+        assertEquals(AppDatabase.MAIN_WALLET_ID, mainToGoal.fromWalletId)
+        assertEquals("gw_laptop", mainToGoal.toWalletId)
+        assertFalse(mainToGoal.isUncertain)
+
+        val withdrawToMain = parseQuickTransaction("rút 300k từ ví tiết kiệm về ví chính", customWallets)
+        assertNotNull(withdrawToMain)
+        assertEquals(TransactionType.TRANSFER, withdrawToMain!!.type)
+        assertEquals(300_000L, withdrawToMain.amount)
+        assertEquals(AppDatabase.SAVINGS_WALLET_ID, withdrawToMain.fromWalletId)
+        assertEquals(AppDatabase.MAIN_WALLET_ID, withdrawToMain.toWalletId)
+
+        val transportExpense = parseQuickTransaction("di chuyển grab 45.000", customWallets)
+        assertNotNull(transportExpense)
+        assertEquals(TransactionType.EXPENSE, transportExpense!!.type)
+        assertEquals(45_000L, transportExpense.amount)
+    }
+
+    @Test
     fun pinHashing_isDeterministicWithSameSaltAndDiffersOtherwise() {
         val h1 = com.goalpet.finance.data.AppPreferences.hashPin("1234", "saltA")
         val h2 = com.goalpet.finance.data.AppPreferences.hashPin("1234", "saltA")

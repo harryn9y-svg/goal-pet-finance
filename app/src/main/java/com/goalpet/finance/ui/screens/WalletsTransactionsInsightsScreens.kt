@@ -805,7 +805,9 @@ fun AddTransactionScreen(
         }
     }
 
-    val parsedList = remember(quickInput) { com.goalpet.finance.domain.parseQuickTransactionList(quickInput) }
+    val parsedList = remember(quickInput, activeWallets) {
+        com.goalpet.finance.domain.parseQuickTransactionList(quickInput, activeWallets)
+    }
     val parsed = parsedList.firstOrNull()
     val isBatchMode = parsedList.size >= 2
     var deselectedIndices by remember(quickInput) { mutableStateOf(emptySet<Int>()) }
@@ -813,17 +815,28 @@ fun AddTransactionScreen(
 
     val context = androidx.compose.ui.platform.LocalContext.current
     var voiceError by remember { mutableStateOf<String?>(null) }
+    val canResolveSpeech = remember(context) {
+        Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).resolveActivity(context.packageManager) != null
+    }
 
     fun applyQuickInput(input: String) {
         quickInput = input
         voiceError = null
-        val list = com.goalpet.finance.domain.parseQuickTransactionList(input)
+        val list = com.goalpet.finance.domain.parseQuickTransactionList(input, activeWallets)
         if (list.size == 1) {
             val p = list.first()
             txType = p.type
             p.amount?.let { amountText = it.toString() }
-            categoryGroup = p.categoryGroup
-            if (p.categoryDetail.isNotBlank()) categoryDetail = p.categoryDetail
+            if (p.type == TransactionType.TRANSFER) {
+                transferFromMain = (p.fromWalletId == null || p.fromWalletId == AppDatabase.MAIN_WALLET_ID)
+                val subId = if (transferFromMain) p.toWalletId else p.fromWalletId
+                if (subId != null && nonMainWallets.any { it.id == subId }) {
+                    selectedSubWalletId = subId
+                }
+            } else {
+                categoryGroup = p.categoryGroup
+                if (p.categoryDetail.isNotBlank()) categoryDetail = p.categoryDetail
+            }
             note = p.note
         }
     }
@@ -870,6 +883,9 @@ fun AddTransactionScreen(
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, langTag)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, langTag)
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 900L)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 700L)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 1000L)
             putExtra(
                 RecognizerIntent.EXTRA_PROMPT,
                 if (s.isEnglish) "Say 1 item or a list: \"coffee 5, lunch 12, gas 40\""
@@ -878,8 +894,7 @@ fun AddTransactionScreen(
         }
         val mainActivity = findMainActivity(context)
         try {
-            val canResolve = intent.resolveActivity(context.packageManager) != null
-            if (!canResolve) {
+            if (!canResolveSpeech) {
                 appendNextVoice = false
                 voiceError = if (s.isEnglish) {
                     "Speech recognition app (Google / Speech Services) is not installed on this device."
@@ -905,7 +920,7 @@ fun AddTransactionScreen(
     LaunchedEffect(autoStartVoice) {
         if (autoStartVoice && !isEditMode && !didAutoStartVoice) {
             didAutoStartVoice = true
-            kotlinx.coroutines.delay(180)
+            kotlinx.coroutines.delay(50)
             launchSpeech(append = false)
         }
     }
@@ -1007,6 +1022,7 @@ fun AddTransactionScreen(
                         parsedList.forEachIndexed { idx, item ->
                             val checked = idx !in deselectedIndices
                             val isInc = item.type == TransactionType.INCOME
+                            val isTrf = item.type == TransactionType.TRANSFER
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
                                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
@@ -1045,11 +1061,20 @@ fun AddTransactionScreen(
                                             overflow = TextOverflow.Ellipsis
                                         )
                                     }
+                                    val prefix = when {
+                                        isInc -> "+"
+                                        isTrf -> "⇄"
+                                        else -> "-"
+                                    }
                                     Text(
-                                        text = item.amount?.let { "${if (isInc) "+" else "-"}${formatMoney(it, currency)}" } ?: "?",
+                                        text = item.amount?.let { "$prefix${formatMoney(it, currency)}" } ?: "?",
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.Bold,
-                                        color = if (isInc) MaterialTheme.colorScheme.primary else ext.expenseAccent
+                                        color = when {
+                                            isInc -> MaterialTheme.colorScheme.primary
+                                            isTrf -> MaterialTheme.colorScheme.secondary
+                                            else -> ext.expenseAccent
+                                        }
                                     )
                                 }
                             }
