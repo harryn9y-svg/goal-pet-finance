@@ -114,6 +114,44 @@ class FinanceDomainTest {
     }
 
     @Test
+    fun quickParser_parsesSpokenVietnameseAndEnglishPhrases() {
+        val coffee = parseQuickTransaction("cà phê 45 ngàn")
+        assertNotNull(coffee)
+        assertEquals(TransactionType.EXPENSE, coffee!!.type)
+        assertEquals(45_000L, coffee.amount)
+        assertEquals("Cà phê", coffee.categoryDetail)
+        assertFalse(coffee.isUncertain)
+
+        val bonus = parseQuickTransaction("thưởng 2 triệu rưỡi")
+        assertNotNull(bonus)
+        assertEquals(TransactionType.INCOME, bonus!!.type)
+        assertEquals(2_500_000L, bonus.amount)
+        assertEquals("Thưởng", bonus.categoryDetail)
+        assertFalse(bonus.isUncertain)
+
+        val enBreakfast = parseQuickTransaction("breakfast 15")
+        assertNotNull(enBreakfast)
+        assertEquals(TransactionType.EXPENSE, enBreakfast!!.type)
+        assertEquals(15L, enBreakfast.amount)
+        assertEquals("Ăn sáng", enBreakfast.categoryDetail)
+        assertFalse(enBreakfast.isUncertain)
+    }
+
+    @Test
+    fun quickListParser_splitsMultiItemSpokenListWithoutCommas() {
+        val list = com.goalpet.finance.domain.parseQuickTransactionList(
+            "ăn sáng 35 nghìn cà phê 45 ngàn và đổ xăng 80k"
+        )
+        assertEquals(3, list.size)
+        assertEquals(35_000L, list[0].amount)
+        assertEquals("Ăn sáng", list[0].categoryDetail)
+        assertEquals(45_000L, list[1].amount)
+        assertEquals("Cà phê", list[1].categoryDetail)
+        assertEquals(80_000L, list[2].amount)
+        assertEquals("Xăng", list[2].categoryDetail)
+    }
+
+    @Test
     fun pinHashing_isDeterministicWithSameSaltAndDiffersOtherwise() {
         val h1 = com.goalpet.finance.data.AppPreferences.hashPin("1234", "saltA")
         val h2 = com.goalpet.finance.data.AppPreferences.hashPin("1234", "saltA")

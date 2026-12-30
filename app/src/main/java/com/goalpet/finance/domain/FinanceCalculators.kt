@@ -138,33 +138,50 @@ data class ParsedQuickTransaction(
     val note: String
 )
 
-private val AMOUNT_REGEX = Regex("""(\d+(?:[.,]\d+)?)\s*(tr|triệu|trieu|k|nghìn|nghin|đ|d)?""", RegexOption.IGNORE_CASE)
+private val HALF_MILLION_REGEX = Regex("""(\d+)\s*(?:tr|triệu|trieu)\s*(?:rưỡi|ruoi)""", RegexOption.IGNORE_CASE)
+private val HALF_THOUSAND_REGEX = Regex("""(\d+)\s*(?:k|nghìn|nghin|ngàn|ngan)\s*(?:rưỡi|ruoi)""", RegexOption.IGNORE_CASE)
+private val AMOUNT_REGEX = Regex("""(\d+(?:[.,]\d+)?)\s*(tr|triệu|trieu|k|nghìn|nghin|ngàn|ngan|đồng|dong|đ|d)?""", RegexOption.IGNORE_CASE)
 
 fun parseQuickTransaction(rawInput: String): ParsedQuickTransaction? {
     val trimmed = rawInput.trim()
     if (trimmed.isEmpty()) return null
     val lower = trimmed.lowercase(Locale("vi", "VN"))
 
-    val match = AMOUNT_REGEX.find(lower)
-    val amount: Long? = match?.let {
-        val numberStr = it.groupValues[1].replace(',', '.')
-        val base = numberStr.toDoubleOrNull() ?: return@let null
-        val unit = it.groupValues[2].lowercase(Locale.ROOT)
-        val multiplier = when (unit) {
-            "tr", "triệu", "trieu" -> 1_000_000.0
-            "k", "nghìn", "nghin" -> 1_000.0
-            else -> 1.0
+    val halfMillionMatch = HALF_MILLION_REGEX.find(lower)
+    val halfThousandMatch = HALF_THOUSAND_REGEX.find(lower)
+    val amount: Long? = when {
+        halfMillionMatch != null -> {
+            val base = halfMillionMatch.groupValues[1].toLongOrNull()
+            base?.let { it * 1_000_000L + 500_000L }?.takeIf { it > 0L }
         }
-        (base * multiplier).roundToLong().takeIf { v -> v > 0L }
+        halfThousandMatch != null -> {
+            val base = halfThousandMatch.groupValues[1].toLongOrNull()
+            base?.let { it * 1_000L + 500L }?.takeIf { it > 0L }
+        }
+        else -> {
+            AMOUNT_REGEX.find(lower)?.let {
+                val numberStr = it.groupValues[1].replace(',', '.')
+                val base = numberStr.toDoubleOrNull() ?: return@let null
+                val unit = it.groupValues[2].lowercase(Locale.ROOT)
+                val multiplier = when (unit) {
+                    "tr", "triệu", "trieu" -> 1_000_000.0
+                    "k", "nghìn", "nghin", "ngàn", "ngan" -> 1_000.0
+                    else -> 1.0
+                }
+                (base * multiplier).roundToLong().takeIf { v -> v > 0L }
+            }
+        }
     }
 
-    val isIncome = listOf("lương", "luong", "thưởng", "thuong", "thu nhập", "thu nhap", "freelance")
-        .any { lower.contains(it) }
+    val isIncome = listOf(
+        "lương", "luong", "thưởng", "thuong", "thu nhập", "thu nhap", "freelance",
+        "salary", "bonus", "income", "paycheck"
+    ).any { lower.contains(it) }
 
     if (isIncome) {
         val detail = when {
-            lower.contains("lương") || lower.contains("luong") -> "Lương"
-            lower.contains("thưởng") || lower.contains("thuong") -> "Thưởng"
+            lower.contains("lương") || lower.contains("luong") || lower.contains("salary") || lower.contains("paycheck") -> "Lương"
+            lower.contains("thưởng") || lower.contains("thuong") || lower.contains("bonus") -> "Thưởng"
             lower.contains("freelance") -> "Freelance"
             else -> "Khác"
         }
@@ -180,22 +197,22 @@ fun parseQuickTransaction(rawInput: String): ParsedQuickTransaction? {
     }
 
     val matchedCategory: Pair<String, String>? = when {
-        lower.contains("ăn sáng") || lower.contains("an sang") -> "Ăn uống" to "Ăn sáng"
-        lower.contains("ăn trưa") || lower.contains("an trua") -> "Ăn uống" to "Ăn trưa"
-        lower.contains("ăn tối") || lower.contains("an toi") -> "Ăn uống" to "Ăn tối"
-        lower.contains("cà phê") || lower.contains("cafe") || lower.contains("ca phe") -> "Ăn uống" to "Cà phê"
-        lower.contains("trà sữa") || lower.contains("tra sua") -> "Ăn uống" to "Trà sữa"
-        lower.contains("xăng") || lower.contains("xang") -> "Di chuyển" to "Xăng"
-        lower.contains("taxi") || lower.contains("grab") -> "Di chuyển" to "Taxi"
-        lower.contains("gửi xe") || lower.contains("gui xe") -> "Di chuyển" to "Gửi xe"
-        lower.contains("thuê nhà") || lower.contains("thue nha") -> "Nhà ở" to "Tiền thuê nhà"
-        lower.contains("điện") || lower.contains("dien") -> "Nhà ở" to "Điện"
-        lower.contains("nước") || lower.contains("nuoc") -> "Nhà ở" to "Nước"
+        lower.contains("ăn sáng") || lower.contains("an sang") || lower.contains("breakfast") -> "Ăn uống" to "Ăn sáng"
+        lower.contains("ăn trưa") || lower.contains("an trua") || lower.contains("lunch") -> "Ăn uống" to "Ăn trưa"
+        lower.contains("ăn tối") || lower.contains("an toi") || lower.contains("dinner") -> "Ăn uống" to "Ăn tối"
+        lower.contains("cà phê") || lower.contains("cafe") || lower.contains("ca phe") || lower.contains("coffee") -> "Ăn uống" to "Cà phê"
+        lower.contains("trà sữa") || lower.contains("tra sua") || lower.contains("milk tea") -> "Ăn uống" to "Trà sữa"
+        lower.contains("xăng") || lower.contains("xang") || lower.contains("gas") || lower.contains("fuel") -> "Di chuyển" to "Xăng"
+        lower.contains("taxi") || lower.contains("grab") || lower.contains("uber") -> "Di chuyển" to "Taxi"
+        lower.contains("gửi xe") || lower.contains("gui xe") || lower.contains("parking") -> "Di chuyển" to "Gửi xe"
+        lower.contains("thuê nhà") || lower.contains("thue nha") || lower.contains("rent") -> "Nhà ở" to "Tiền thuê nhà"
+        lower.contains("điện") || lower.contains("dien") || lower.contains("electric") -> "Nhà ở" to "Điện"
+        lower.contains("nước") || lower.contains("nuoc") || lower.contains("water") -> "Nhà ở" to "Nước"
         lower.contains("internet") || lower.contains("wifi") -> "Nhà ở" to "Internet"
-        lower.contains("thuốc") || lower.contains("thuoc") -> "Sức khỏe" to "Thuốc"
-        lower.contains("khám") || lower.contains("kham") -> "Sức khỏe" to "Khám bệnh"
-        lower.contains("sách") || lower.contains("sach") -> "Giáo dục" to "Sách"
-        lower.contains("phim") -> "Giải trí" to "Xem phim"
+        lower.contains("thuốc") || lower.contains("thuoc") || lower.contains("medicine") -> "Sức khỏe" to "Thuốc"
+        lower.contains("khám") || lower.contains("kham") || lower.contains("doctor") -> "Sức khỏe" to "Khám bệnh"
+        lower.contains("sách") || lower.contains("sach") || lower.contains("book") -> "Giáo dục" to "Sách"
+        lower.contains("phim") || lower.contains("movie") -> "Giải trí" to "Xem phim"
         else -> null
     }
 
@@ -208,4 +225,49 @@ fun parseQuickTransaction(rawInput: String): ParsedQuickTransaction? {
         isUncertain = amount == null || matchedCategory == null,
         note = trimmed
     )
+}
+
+private val SEGMENT_AMOUNT_ANCHOR_REGEX = Regex(
+    """(?:\d+\s*(?:tr|triệu|trieu|k|nghìn|nghin|ngàn|ngan)\s*(?:rưỡi|ruoi)|\d+(?:[.,]\d+)?\s*(?:tr|triệu|trieu|k|nghìn|nghin|ngàn|ngan|đồng|dong|đ|d)?)""",
+    RegexOption.IGNORE_CASE
+)
+
+private val LEADING_CONNECTOR_REGEX = Regex(
+    """^[\s,;.\-•]+|(?:^(?:và|va|rồi|roi|thêm|them|với|voi|sau đó|sau do|and|then|plus)\s+)+""",
+    RegexOption.IGNORE_CASE
+)
+
+/**
+ * Splits a multi-item spoken or typed utterance into individual transactions using
+ * amount anchors (works even when Vietnamese speech-to-text omits commas, e.g.
+ * "ăn sáng 35 nghìn cà phê 45 nghìn đổ xăng 80 nghìn").
+ */
+fun parseQuickTransactionList(rawInput: String): List<ParsedQuickTransaction> {
+    val trimmed = rawInput.trim()
+    if (trimmed.isEmpty()) return emptyList()
+
+    val explicitChunks = trimmed
+        .split(Regex("""[\n;]+"""))
+        .map { it.trim() }
+        .filter { it.isNotEmpty() }
+
+    val results = mutableListOf<ParsedQuickTransaction>()
+    for (chunk in explicitChunks) {
+        val matches = SEGMENT_AMOUNT_ANCHOR_REGEX.findAll(chunk).toList()
+        if (matches.size <= 1) {
+            parseQuickTransaction(chunk)?.let { results.add(it) }
+            continue
+        }
+        var cursor = 0
+        for (m in matches) {
+            val end = m.range.last + 1
+            val rawSegment = chunk.substring(cursor, end).trim()
+            val cleaned = rawSegment.replace(LEADING_CONNECTOR_REGEX, "").trim()
+            if (cleaned.isNotEmpty()) {
+                parseQuickTransaction(cleaned)?.let { results.add(it) }
+            }
+            cursor = end
+        }
+    }
+    return results
 }

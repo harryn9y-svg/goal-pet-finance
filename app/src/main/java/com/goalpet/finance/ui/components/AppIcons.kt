@@ -32,7 +32,8 @@ enum class AppIconType {
     SETTINGS,
     PLUS,
     BUDGET,
-    RECURRING
+    RECURRING,
+    MIC
 }
 
 /**
@@ -175,6 +176,25 @@ fun ThemeAdaptiveIcon(
                     val tl = Offset(w * 0.16f, h * 0.16f)
                     drawArc(strokeColor, 20f, 145f, false, tl, arcSize, style = stroke)
                     drawArc(strokeColor, 200f, 145f, false, tl, arcSize, style = stroke)
+                }
+
+                AppIconType.MIC -> {
+                    val capsuleTopLeft = Offset(w * 0.36f, h * 0.14f)
+                    val capsuleSize = Size(w * 0.28f, h * 0.44f)
+                    val cr = CornerRadius(w * 0.14f, w * 0.14f)
+                    drawRoundRect(fillColor, capsuleTopLeft, capsuleSize, cr)
+                    drawRoundRect(strokeColor, capsuleTopLeft, capsuleSize, cr, style = stroke)
+                    drawArc(
+                        color = strokeColor,
+                        startAngle = 0f,
+                        sweepAngle = 180f,
+                        useCenter = false,
+                        topLeft = Offset(w * 0.24f, h * 0.34f),
+                        size = Size(w * 0.52f, h * 0.38f),
+                        style = stroke
+                    )
+                    drawLine(strokeColor, Offset(w * 0.50f, h * 0.72f), Offset(w * 0.50f, h * 0.86f), sw, StrokeCap.Round)
+                    drawLine(strokeColor, Offset(w * 0.36f, h * 0.86f), Offset(w * 0.64f, h * 0.86f), sw, StrokeCap.Round)
                 }
             }
         }

@@ -1,5 +1,11 @@
 package com.goalpet.finance.ui.screens
 
+import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.speech.RecognizerIntent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -14,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -797,7 +804,77 @@ fun AddTransactionScreen(
         }
     }
 
-    val parsed = remember(quickInput) { parseQuickTransaction(quickInput) }
+    val parsedList = remember(quickInput) { com.goalpet.finance.domain.parseQuickTransactionList(quickInput) }
+    val parsed = parsedList.firstOrNull()
+    val isBatchMode = parsedList.size >= 2
+    var deselectedIndices by remember(quickInput) { mutableStateOf(emptySet<Int>()) }
+    var appendNextVoice by remember { mutableStateOf(false) }
+
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var voiceError by remember { mutableStateOf<String?>(null) }
+
+    fun applyQuickInput(input: String) {
+        quickInput = input
+        voiceError = null
+        val list = com.goalpet.finance.domain.parseQuickTransactionList(input)
+        if (list.size == 1) {
+            val p = list.first()
+            txType = p.type
+            p.amount?.let { amountText = it.toString() }
+            categoryGroup = p.categoryGroup
+            if (p.categoryDetail.isNotBlank()) categoryDetail = p.categoryDetail
+            note = p.note
+        }
+    }
+
+    val voiceLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val spoken = result.data
+                ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+                ?.firstOrNull()
+                ?.trim()
+            if (!spoken.isNullOrEmpty()) {
+                val combined = if (appendNextVoice && quickInput.isNotBlank()) {
+                    "${quickInput.trim()}, $spoken"
+                } else {
+                    spoken
+                }
+                appendNextVoice = false
+                applyQuickInput(combined)
+            }
+        } else {
+            appendNextVoice = false
+        }
+    }
+
+    fun launchSpeech(append: Boolean) {
+        voiceError = null
+        appendNextVoice = append
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            val langTag = if (s.isEnglish) "en-US" else "vi-VN"
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, langTag)
+            putExtra(
+                RecognizerIntent.EXTRA_PROMPT,
+                if (s.isEnglish) "Say 1 item or a list: \"coffee 5, lunch 12, gas 40\""
+                else "Đọc 1 món hoặc cả list: \"ăn sáng 35 nghìn, cà phê 45 nghìn, xăng 80 nghìn\""
+            )
+        }
+        try {
+            (context as? com.goalpet.finance.MainActivity)?.suppressNextAutoLock = true
+            voiceLauncher.launch(intent)
+        } catch (_: ActivityNotFoundException) {
+            (context as? com.goalpet.finance.MainActivity)?.suppressNextAutoLock = false
+            appendNextVoice = false
+            voiceError = if (s.isEnglish) {
+                "Speech recognition is not available on this device."
+            } else {
+                "Thiết bị chưa cài đặt dịch vụ nhận diện giọng nói."
+            }
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -819,34 +896,169 @@ fun AddTransactionScreen(
             Spacer(Modifier.width(48.dp))
         }
 
-        // Natural Language Quick Entry (shown when creating new)
+        // Natural Language Quick Entry + Single / Batch Voice Input (shown when creating new)
         if (!isEditMode) {
             Card(shape = RoundedCornerShape(16.dp)) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(s.quickNlpTitle, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-                    OutlinedTextField(
-                        value = quickInput,
-                        onValueChange = { input ->
-                            quickInput = input
-                            parseQuickTransaction(input)?.let { p ->
-                                txType = p.type
-                                p.amount?.let { amountText = it.toString() }
-                                categoryGroup = p.categoryGroup
-                                if (p.categoryDetail.isNotBlank()) categoryDetail = p.categoryDetail
-                                note = p.note
-                            }
-                        },
-                        placeholder = { Text(s.quickNlpPlaceholder) },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    parsed?.let { p ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(s.quickNlpTitle, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                         Text(
-                            text = if (p.isUncertain) s.quickNlpUncertain
-                            else "${s.quickNlpParsedPrefix}: ${p.type.name} • ${p.amount?.let { formatMoney(it, currency) } ?: "?"} • ${p.categoryGroup} → ${p.categoryDetail}",
+                            text = if (s.isEnglish) "Speak 1 item or a list" else "Đọc 1 món hoặc cả list",
                             style = MaterialTheme.typography.labelMedium,
-                            color = if (p.isUncertain) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedTextField(
+                            value = quickInput,
+                            onValueChange = { applyQuickInput(it) },
+                            placeholder = { Text(s.quickNlpPlaceholder) },
+                            maxLines = 3,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Surface(
+                            modifier = Modifier
+                                .size(52.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .clickable { launchSpeech(append = false) },
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            shape = RoundedCornerShape(14.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                ThemeAdaptiveIcon(
+                                    type = AppIconType.MIC,
+                                    selected = true,
+                                    size = 24.dp,
+                                    tint = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                            }
+                        }
+                    }
+                    voiceError?.let { err ->
+                        Text(
+                            text = err,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+
+                    if (isBatchMode) {
+                        val selectedItems = parsedList.filterIndexed { idx, item ->
+                            idx !in deselectedIndices && (item.amount ?: 0L) > 0L
+                        }
+                        val ext = LocalAppExtendedColors.current
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = if (s.isEnglish) "Detected list (${parsedList.size} items)"
+                                else "Đã tách danh sách (${parsedList.size} giao dịch)",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            TextButton(onClick = { launchSpeech(append = true) }) {
+                                Text(if (s.isEnglish) "+ Speak more" else "+ Đọc thêm")
+                            }
+                        }
+                        parsedList.forEachIndexed { idx, item ->
+                            val checked = idx !in deselectedIndices
+                            val isInc = item.type == TransactionType.INCOME
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        deselectedIndices = if (checked) deselectedIndices + idx else deselectedIndices - idx
+                                    }
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    androidx.compose.material3.Checkbox(
+                                        checked = checked,
+                                        onCheckedChange = { isChecked ->
+                                            deselectedIndices = if (isChecked) deselectedIndices - idx else deselectedIndices + idx
+                                        }
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = item.categoryDetail.ifBlank { item.note },
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = "${item.categoryGroup} • ${item.note}",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    Text(
+                                        text = item.amount?.let { "${if (isInc) "+" else "-"}${formatMoney(it, currency)}" } ?: "?",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (isInc) MaterialTheme.colorScheme.primary else ext.expenseAccent
+                                    )
+                                }
+                            }
+                        }
+                        Button(
+                            onClick = {
+                                val chosenTimestamp = if (selectedDaysAgo == null || selectedDaysAgo == 0) {
+                                    System.currentTimeMillis()
+                                } else {
+                                    LocalDate.now().minusDays(selectedDaysAgo!!.toLong())
+                                        .atTime(12, 0)
+                                        .atZone(ZoneId.systemDefault())
+                                        .toInstant()
+                                        .toEpochMilli()
+                                }
+                                viewModel.recordBatchTransactions(
+                                    items = selectedItems,
+                                    expenseWalletId = selectedExpenseWalletId,
+                                    timestamp = chosenTimestamp,
+                                    onSuccess = onDismiss
+                                )
+                            },
+                            enabled = selectedItems.isNotEmpty(),
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            val totalSelected = selectedItems.sumOf { it.amount ?: 0L }
+                            Text(
+                                if (s.isEnglish) "Save all (${selectedItems.size}) • ${formatMoney(totalSelected, currency)}"
+                                else "Lưu tất cả (${selectedItems.size}) • ${formatMoney(totalSelected, currency)}"
+                            )
+                        }
+                    } else {
+                        parsed?.let { p ->
+                            Text(
+                                text = if (p.isUncertain) s.quickNlpUncertain
+                                else "${s.quickNlpParsedPrefix}: ${p.type.name} • ${p.amount?.let { formatMoney(it, currency) } ?: "?"} • ${p.categoryGroup} → ${p.categoryDetail}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (p.isUncertain) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary
+                            )
+                        }
                     }
                 }
             }

@@ -375,6 +375,62 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
         handle(repo.recordTransfer(amount, fromWalletId, toWalletId, note, timestamp), onSuccess)
     }
 
+    fun recordBatchTransactions(
+        items: List<com.goalpet.finance.domain.ParsedQuickTransaction>,
+        expenseWalletId: String,
+        timestamp: Long = System.currentTimeMillis(),
+        onSuccess: () -> Unit = {}
+    ) = viewModelScope.launch {
+        val validItems = items.filter { (it.amount ?: 0L) > 0L }
+        if (validItems.isEmpty()) {
+            _events.tryEmit(if (isVi()) "Không có giao dịch hợp lệ để lưu." else "No valid transactions to save.")
+            return@launch
+        }
+        var savedCount = 0
+        var firstError: String? = null
+        for (item in validItems) {
+            val amt = item.amount ?: continue
+            val res = when (item.type) {
+                TransactionType.INCOME -> repo.recordIncome(
+                    amount = amt,
+                    categoryDetail = item.categoryDetail.ifBlank { "Thu nhập" },
+                    note = item.note,
+                    timestamp = timestamp
+                )
+                else -> repo.recordExpense(
+                    amount = amt,
+                    walletId = expenseWalletId,
+                    categoryGroup = item.categoryGroup,
+                    categoryDetail = item.categoryDetail.ifBlank { item.categoryGroup },
+                    isPlanned = true,
+                    note = item.note,
+                    timestamp = timestamp
+                )
+            }
+            when (res) {
+                is LedgerResult.Success -> savedCount++
+                is LedgerResult.Error -> {
+                    if (firstError == null) firstError = res.reason
+                    break
+                }
+            }
+        }
+        if (savedCount > 0 && firstError == null) {
+            _events.tryEmit(
+                if (isVi()) "Đã lưu $savedCount giao dịch từ danh sách giọng nói!"
+                else "Saved $savedCount transactions from voice list!"
+            )
+            onSuccess()
+        } else if (savedCount > 0) {
+            _events.tryEmit(
+                if (isVi()) "Đã lưu $savedCount/${validItems.size} giao dịch. Dừng lại vì: $firstError"
+                else "Saved $savedCount/${validItems.size} items. Stopped: $firstError"
+            )
+        } else if (firstError != null) {
+            _events.tryEmit(firstError)
+        }
+    }
+
     fun updateTransaction(
         txId: String,
         newAmount: Long,
