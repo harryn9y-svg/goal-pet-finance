@@ -34,8 +34,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -55,6 +57,7 @@ import com.goalpet.finance.data.local.WalletEntity
 import com.goalpet.finance.data.local.WalletType
 import com.goalpet.finance.domain.calculateCategorySlices
 import com.goalpet.finance.domain.calculateCategorySlicesForMonth
+import com.goalpet.finance.domain.calculateGoalForecast
 import com.goalpet.finance.domain.calculateThreeMonthComparison
 import com.goalpet.finance.domain.formatMoney
 import com.goalpet.finance.domain.parseQuickTransaction
@@ -65,6 +68,7 @@ import com.goalpet.finance.ui.i18n.AppLanguage
 import com.goalpet.finance.ui.i18n.LocalAppCurrency
 import com.goalpet.finance.ui.i18n.LocalAppStrings
 import java.time.Instant
+import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -74,15 +78,19 @@ private val txDateFmt: DateTimeFormatter = DateTimeFormatter.ofPattern("dd/MM/yy
 @Composable
 fun WalletsScreen(
     viewModel: FinanceViewModel,
-    onGoalWalletClick: (String) -> Unit
+    onGoalWalletClick: (String) -> Unit,
+    onWalletClick: (String) -> Unit = {}
 ) {
     val s = LocalAppStrings.current
     val currency = LocalAppCurrency.current
+    val language by viewModel.language.collectAsState()
+    val isVi = language == AppLanguage.VI
     val wallets by viewModel.wallets.collectAsState()
     val goals by viewModel.goals.collectAsState()
     val totalAssets by viewModel.totalAssets.collectAsState()
 
     val activeWallets = remember(wallets) { wallets.filter { !it.isArchived } }
+    val archivedWallets = remember(wallets) { wallets.filter { it.isArchived } }
     val mainWallet = activeWallets.find { it.type == WalletType.MAIN }
     val subWallets = activeWallets.filter {
         it.type in listOf(WalletType.SPENDING, WalletType.SAVINGS, WalletType.INVESTMENT, WalletType.CUSTOM)
@@ -91,7 +99,7 @@ fun WalletsScreen(
 
     var showCreateWallet by remember { mutableStateOf(false) }
     var newWalletName by remember { mutableStateOf("") }
-    var selectedWallet by remember { mutableStateOf<WalletEntity?>(null) }
+    var showArchivedDialog by remember { mutableStateOf(false) }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -148,7 +156,7 @@ fun WalletsScreen(
                 WalletRowCard(
                     wallet = mw,
                     subtitle = s.mainHubSubtitle,
-                    onClick = { selectedWallet = mw }
+                    onClick = { onWalletClick(mw.id) }
                 )
             }
         }
@@ -158,7 +166,7 @@ fun WalletsScreen(
             WalletRowCard(
                 wallet = w,
                 subtitle = s.subWalletSubtitle,
-                onClick = { selectedWallet = w }
+                onClick = { onWalletClick(w.id) }
             )
         }
 
@@ -170,9 +178,20 @@ fun WalletsScreen(
                     wallet = gw,
                     subtitle = s.goalWalletSubtitle,
                     onClick = {
-                        if (goal != null) onGoalWalletClick(goal.id) else selectedWallet = gw
+                        if (goal != null) onGoalWalletClick(goal.id) else onWalletClick(gw.id)
                     }
                 )
+            }
+        }
+
+        if (archivedWallets.isNotEmpty()) {
+            item {
+                TextButton(onClick = { showArchivedDialog = true }) {
+                    Text(
+                        if (isVi) "Xem ví đã lưu trữ (${archivedWallets.size})"
+                        else "View archived wallets (${archivedWallets.size})"
+                    )
+                }
             }
         }
 
@@ -203,31 +222,12 @@ fun WalletsScreen(
         )
     }
 
-    selectedWallet?.let { w ->
-        AlertDialog(
-            onDismissRequest = { selectedWallet = null },
-            title = { Text("${w.icon} ${w.name}") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("${s.currentBalanceLabel}: ${formatMoney(w.balance, currency)}", style = MaterialTheme.typography.titleMedium)
-                    Text("${s.walletTypeLabel}: ${w.type.name}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    if (w.type != WalletType.MAIN && w.type != WalletType.SPENDING) {
-                        Text(
-                            s.archiveWalletNote,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            },
-            confirmButton = {
-                if (w.type != WalletType.MAIN && w.type != WalletType.SPENDING) {
-                    OutlinedButton(onClick = {
-                        viewModel.archiveWallet(w.id) { selectedWallet = null }
-                    }) { Text(s.archiveWalletBtn) }
-                }
-            },
-            dismissButton = { TextButton(onClick = { selectedWallet = null }) { Text(s.close) } }
+    if (showArchivedDialog) {
+        ArchivedWalletsDialog(
+            archivedWallets = archivedWallets,
+            isVi = isVi,
+            onUnarchive = { id -> viewModel.unarchiveWallet(id) },
+            onDismiss = { showArchivedDialog = false }
         )
     }
 }
@@ -264,10 +264,13 @@ private fun WalletRowCard(wallet: WalletEntity, subtitle: String, onClick: () ->
 
 /**
  * Transactions screen with fixed top header (search, filters, summary)
- * and a dedicated framed scrollable section for the transaction list.
+ * and a dedicated framed scrollable section grouped by date with Edit & Delete actions.
  */
 @Composable
-fun TransactionsScreen(viewModel: FinanceViewModel) {
+fun TransactionsScreen(
+    viewModel: FinanceViewModel,
+    onEditTransaction: (String) -> Unit = {}
+) {
     val s = LocalAppStrings.current
     val currency = LocalAppCurrency.current
     val transactions by viewModel.transactions.collectAsState()
@@ -276,7 +279,7 @@ fun TransactionsScreen(viewModel: FinanceViewModel) {
 
     var searchQuery by remember { mutableStateOf("") }
     var filter by remember { mutableStateOf("ALL") }
-    var txToDelete by remember { mutableStateOf<TransactionEntity?>(null) }
+    var selectedTx by remember { mutableStateOf<TransactionEntity?>(null) }
 
     val filtered = remember(transactions, searchQuery, filter) {
         transactions.filter { tx ->
@@ -295,6 +298,13 @@ fun TransactionsScreen(viewModel: FinanceViewModel) {
         }
     }
 
+    val groupedByDate = remember(filtered) {
+        val zone = ZoneId.systemDefault()
+        filtered.groupBy { tx ->
+            Instant.ofEpochMilli(tx.timestamp).atZone(zone).toLocalDate().format(txDateFmt)
+        }
+    }
+
     val totalIncome = remember(transactions) { transactions.filter { it.type == TransactionType.INCOME }.sumOf { it.amount } }
     val totalExpense = remember(transactions) { transactions.filter { it.type == TransactionType.EXPENSE }.sumOf { it.amount } }
 
@@ -304,7 +314,6 @@ fun TransactionsScreen(viewModel: FinanceViewModel) {
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // Fixed Header
         Text(s.transactionsTitle, style = MaterialTheme.typography.headlineMedium)
 
         OutlinedTextField(
@@ -352,7 +361,7 @@ fun TransactionsScreen(viewModel: FinanceViewModel) {
             }
         }
 
-        // Framed Scrollable Transaction List Section (inner scroll only, does not scroll the whole screen)
+        // Framed Scrollable Transaction List Section (inner scroll only, grouped by date)
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
@@ -400,12 +409,23 @@ fun TransactionsScreen(viewModel: FinanceViewModel) {
                         contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 10.dp, bottom = 76.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        items(filtered, key = { it.id }) { tx ->
-                            TransactionRowItem(
-                                tx = tx,
-                                walletNames = walletNames,
-                                onClick = { txToDelete = tx }
-                            )
+                        groupedByDate.forEach { (dateLabel, txsForDate) ->
+                            item(key = "hdr_$dateLabel") {
+                                Text(
+                                    text = dateLabel,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+                                )
+                            }
+                            items(txsForDate, key = { it.id }) { tx ->
+                                TransactionRowItem(
+                                    tx = tx,
+                                    walletNames = walletNames,
+                                    onClick = { selectedTx = tx }
+                                )
+                            }
                         }
                     }
                 }
@@ -413,18 +433,27 @@ fun TransactionsScreen(viewModel: FinanceViewModel) {
         }
     }
 
-    txToDelete?.let { tx ->
+    selectedTx?.let { tx ->
         AlertDialog(
-            onDismissRequest = { txToDelete = null },
-            title = { Text(s.deleteTxTitle) },
+            onDismissRequest = { selectedTx = null },
+            title = { Text(if (s.isEnglish) "Transaction Actions" else "Thao tác giao dịch") },
             text = { Text(s.deleteTxMessage) },
             confirmButton = {
-                Button(onClick = {
-                    viewModel.deleteTransaction(tx.id)
-                    txToDelete = null
-                }) { Text(s.deleteTxConfirm) }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = {
+                        val id = tx.id
+                        selectedTx = null
+                        onEditTransaction(id)
+                    }) {
+                        Text(if (s.isEnglish) "Edit" else "Sửa")
+                    }
+                    Button(onClick = {
+                        viewModel.deleteTransaction(tx.id)
+                        selectedTx = null
+                    }) { Text(s.deleteTxConfirm) }
+                }
             },
-            dismissButton = { TextButton(onClick = { txToDelete = null }) { Text(s.close) } }
+            dismissButton = { TextButton(onClick = { selectedTx = null }) { Text(s.close) } }
         )
     }
 }
@@ -497,7 +526,11 @@ private fun TransactionRowItem(
 }
 
 @Composable
-fun InsightsScreen(viewModel: FinanceViewModel) {
+fun InsightsScreen(
+    viewModel: FinanceViewModel,
+    onOpenBudgets: () -> Unit = {},
+    onOpenRecurring: () -> Unit = {}
+) {
     val s = LocalAppStrings.current
     val currency = LocalAppCurrency.current
     val language by viewModel.language.collectAsState()
@@ -505,33 +538,23 @@ fun InsightsScreen(viewModel: FinanceViewModel) {
     val transactions by viewModel.transactions.collectAsState()
     val goals by viewModel.goals.collectAsState()
 
-    val fallbackGroup = if (isVi) "Khác" else "Other"
+    var currentMonthOnly by remember { mutableStateOf(true) }
     val currentMonth = remember { YearMonth.now() }
-    var pieScopeThisMonth by remember { mutableStateOf(false) }
 
-    val totalIncome = remember(transactions) {
-        transactions.filter { it.type == TransactionType.INCOME }.sumOf { it.amount }
-    }
-    val totalExpense = remember(transactions) {
-        transactions.filter { it.type == TransactionType.EXPENSE }.sumOf { it.amount }
-    }
+    val totalIncome = remember(transactions) { transactions.filter { it.type == TransactionType.INCOME }.sumOf { it.amount } }
+    val totalExpense = remember(transactions) { transactions.filter { it.type == TransactionType.EXPENSE }.sumOf { it.amount } }
     val unexpectedTotal = remember(transactions) {
         transactions.filter { it.type == TransactionType.EXPENSE && !it.isPlanned }.sumOf { it.amount }
     }
-    val categorySlices = remember(transactions, pieScopeThisMonth, fallbackGroup, currentMonth) {
-        if (pieScopeThisMonth) {
-            calculateCategorySlicesForMonth(transactions, month = currentMonth, fallbackGroupName = fallbackGroup)
+    val categorySlices = remember(transactions, currentMonthOnly, currentMonth) {
+        if (currentMonthOnly) {
+            calculateCategorySlicesForMonth(transactions, currentMonth)
         } else {
-            calculateCategorySlices(transactions, fallbackGroupName = fallbackGroup)
+            calculateCategorySlices(transactions)
         }
     }
-    val pieTotal = remember(categorySlices) { categorySlices.sumOf { it.amount } }
-    val threeMonthComparison = remember(transactions, fallbackGroup, currentMonth) {
-        calculateThreeMonthComparison(
-            transactions = transactions,
-            referenceMonth = currentMonth,
-            fallbackGroupName = fallbackGroup
-        )
+    val threeMonthComparison = remember(transactions, currentMonth) {
+        calculateThreeMonthComparison(transactions, currentMonth)
     }
 
     LazyColumn(
@@ -539,7 +562,35 @@ fun InsightsScreen(viewModel: FinanceViewModel) {
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        item { Text(s.insightsTitle, style = MaterialTheme.typography.headlineMedium) }
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(s.insightsTitle, style = MaterialTheme.typography.headlineMedium)
+            }
+        }
+
+        // Phase-2 Quick Tools Strip (Optional Budgets + Recurring)
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                OutlinedButton(
+                    onClick = onOpenBudgets,
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text(if (isVi) "🎯 Ngân sách mềm" else "🎯 Soft Budgets", maxLines = 1)
+                }
+                OutlinedButton(
+                    onClick = onOpenRecurring,
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text(if (isVi) "🔁 Định kỳ" else "🔁 Recurring", maxLines = 1)
+                }
+            }
+        }
 
         item {
             Card(shape = RoundedCornerShape(18.dp)) {
@@ -561,19 +612,9 @@ fun InsightsScreen(viewModel: FinanceViewModel) {
             }
         }
 
-        // 3-Month Expense Comparison (Current Month vs Previous 3 Months)
-        item {
-            ThreeMonthComparisonCard(
-                comparison = threeMonthComparison,
-                currency = currency,
-                isVietnamese = isVi
-            )
-        }
-
-        // Expense Breakdown Donut/Pie Chart + Color-coded Legend
         item {
             Card(shape = RoundedCornerShape(18.dp)) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -586,35 +627,33 @@ fun InsightsScreen(viewModel: FinanceViewModel) {
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             FilterChip(
-                                selected = pieScopeThisMonth,
-                                onClick = { pieScopeThisMonth = true },
-                                label = { Text(if (isVi) "Tháng này" else "This mo") }
+                                selected = currentMonthOnly,
+                                onClick = { currentMonthOnly = true },
+                                label = { Text(if (isVi) "Tháng này" else "This month") }
                             )
                             FilterChip(
-                                selected = !pieScopeThisMonth,
-                                onClick = { pieScopeThisMonth = false },
+                                selected = !currentMonthOnly,
+                                onClick = { currentMonthOnly = false },
                                 label = { Text(if (isVi) "Tất cả" else "All") }
                             )
                         }
                     }
-
-                    if (categorySlices.isEmpty()) {
-                        Text(
-                            text = if (isVi) "Chưa có khoản chi tiêu nào trong giai đoạn này."
-                            else "No expenses recorded for this period yet.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    } else {
-                        ExpenseDonutChartSection(
-                            slices = categorySlices,
-                            totalAmount = pieTotal,
-                            currency = currency,
-                            isVietnamese = isVi
-                        )
-                    }
+                    ExpenseDonutChartSection(
+                        slices = categorySlices,
+                        totalAmount = categorySlices.sumOf { it.amount },
+                        currency = currency,
+                        isVietnamese = isVi
+                    )
                 }
             }
+        }
+
+        item {
+            ThreeMonthComparisonCard(
+                comparison = threeMonthComparison,
+                currency = currency,
+                isVietnamese = isVi
+            )
         }
 
         item {
@@ -634,6 +673,7 @@ fun InsightsScreen(viewModel: FinanceViewModel) {
             }
         }
 
+        // Goal Progress & Completion Forecast
         item {
             Card(shape = RoundedCornerShape(18.dp)) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -643,9 +683,17 @@ fun InsightsScreen(viewModel: FinanceViewModel) {
                         Text(s.noActiveGoals, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     } else {
                         active.forEach { g ->
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("${g.icon} ${g.name}", style = MaterialTheme.typography.bodyMedium)
-                                Text("${g.displayProgressPercent}% • ${formatMoney(g.currentBalance, currency)}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                            val forecast = remember(g, transactions) { calculateGoalForecast(g, transactions) }
+                            val forecastLabel = forecast.projectedCompletionEpochDay?.let { epoch ->
+                                val d = LocalDate.ofEpochDay(epoch).format(txDateFmt)
+                                if (isVi) "Dự kiến: $d" else "Est.: $d"
+                            } ?: if (isVi) "Chưa đủ dữ liệu nạp" else "No pace data yet"
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text("${g.icon} ${g.name}", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                                    Text("${g.displayProgressPercent}% • ${formatMoney(g.currentBalance, currency)}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                                }
+                                Text(forecastLabel, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                     }
@@ -660,24 +708,63 @@ fun InsightsScreen(viewModel: FinanceViewModel) {
 @Composable
 fun AddTransactionScreen(
     viewModel: FinanceViewModel,
+    editTxId: String? = null,
     onDismiss: () -> Unit
 ) {
     val s = LocalAppStrings.current
     val currency = LocalAppCurrency.current
     val wallets by viewModel.wallets.collectAsState()
+    val transactions by viewModel.transactions.collectAsState()
+    val dbCategories by viewModel.categories.collectAsState()
+
+    val existingTx = remember(editTxId, transactions) { editTxId?.let { id -> transactions.find { it.id == id } } }
+    val isEditMode = existingTx != null
+
     val activeWallets = remember(wallets) { wallets.filter { !it.isArchived } }
+    val expenseWallets = remember(activeWallets) { activeWallets.filter { it.type != WalletType.GOAL } }
     val nonMainWallets = remember(activeWallets) { activeWallets.filter { it.id != AppDatabase.MAIN_WALLET_ID } }
 
+    val expenseGroups = remember(dbCategories) {
+        dbCategories.filter { !it.isIncome }.map { it.groupName }.distinct()
+            .ifEmpty { listOf("Ăn uống", "Di chuyển", "Nhà ở", "Mua sắm", "Giải trí", "Sức khỏe", "Giáo dục") }
+    }
+    val incomeDetails = remember(dbCategories) {
+        dbCategories.filter { it.isIncome }.map { it.detailName }.distinct()
+            .ifEmpty { listOf("Lương", "Thưởng", "Freelance", "Thu nhập khác") }
+    }
+
     var quickInput by remember { mutableStateOf("") }
-    var txType by remember { mutableStateOf(TransactionType.EXPENSE) }
-    var amountText by remember { mutableStateOf("") }
-    var categoryGroup by remember { mutableStateOf("Ăn uống") }
-    var categoryDetail by remember { mutableStateOf("Ăn sáng") }
-    var isPlanned by remember { mutableStateOf(true) }
-    var note by remember { mutableStateOf("") }
-    var transferFromMain by remember { mutableStateOf(true) }
+    var txType by remember { mutableStateOf(existingTx?.type ?: TransactionType.EXPENSE) }
+    var amountText by remember { mutableStateOf(existingTx?.amount?.toString() ?: "") }
+    var selectedExpenseWalletId by remember { mutableStateOf(existingTx?.walletId ?: AppDatabase.SPENDING_WALLET_ID) }
+    var categoryGroup by remember { mutableStateOf(existingTx?.categoryGroup?.ifBlank { expenseGroups.first() } ?: expenseGroups.first()) }
+    var categoryDetail by remember { mutableStateOf(existingTx?.categoryDetail ?: "Ăn sáng") }
+    var isPlanned by remember { mutableStateOf(existingTx?.isPlanned ?: true) }
+    var note by remember { mutableStateOf(existingTx?.note ?: "") }
+    var daysAgo by remember { mutableIntStateOf(0) }
+    var transferFromMain by remember { mutableStateOf(existingTx?.fromWalletId == null || existingTx.fromWalletId == AppDatabase.MAIN_WALLET_ID) }
     var selectedSubWalletId by remember(nonMainWallets) {
-        mutableStateOf(nonMainWallets.firstOrNull()?.id ?: AppDatabase.SPENDING_WALLET_ID)
+        val initialSub = when {
+            existingTx == null -> nonMainWallets.firstOrNull()?.id ?: AppDatabase.SPENDING_WALLET_ID
+            existingTx.fromWalletId == AppDatabase.MAIN_WALLET_ID -> existingTx.toWalletId ?: AppDatabase.SPENDING_WALLET_ID
+            else -> existingTx.fromWalletId ?: AppDatabase.SPENDING_WALLET_ID
+        }
+        mutableStateOf(initialSub)
+    }
+
+    LaunchedEffect(existingTx?.id) {
+        existingTx?.let { tx ->
+            txType = tx.type
+            amountText = tx.amount.toString()
+            if (tx.walletId != null) selectedExpenseWalletId = tx.walletId
+            if (tx.categoryGroup.isNotBlank()) categoryGroup = tx.categoryGroup
+            if (tx.categoryDetail.isNotBlank()) categoryDetail = tx.categoryDetail
+            isPlanned = tx.isPlanned
+            note = tx.note
+            transferFromMain = tx.fromWalletId == AppDatabase.MAIN_WALLET_ID
+            val sub = if (transferFromMain) tx.toWalletId else tx.fromWalletId
+            if (sub != null) selectedSubWalletId = sub
+        }
     }
 
     val parsed = remember(quickInput) { parseQuickTransaction(quickInput) }
@@ -695,53 +782,60 @@ fun AddTransactionScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             TextButton(onClick = onDismiss) { Text(s.close) }
-            Text(s.addTxTitle, style = MaterialTheme.typography.titleMedium)
+            Text(
+                text = if (isEditMode) (if (s.isEnglish) "Edit Transaction" else "Sửa giao dịch") else s.addTxTitle,
+                style = MaterialTheme.typography.titleMedium
+            )
             Spacer(Modifier.width(48.dp))
         }
 
-        // Natural Language Quick Entry
-        Card(shape = RoundedCornerShape(16.dp)) {
-            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(s.quickNlpTitle, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-                OutlinedTextField(
-                    value = quickInput,
-                    onValueChange = { input ->
-                        quickInput = input
-                        parseQuickTransaction(input)?.let { p ->
-                            txType = p.type
-                            p.amount?.let { amountText = it.toString() }
-                            categoryGroup = p.categoryGroup
-                            if (p.categoryDetail.isNotBlank()) categoryDetail = p.categoryDetail
-                            note = p.note
-                        }
-                    },
-                    placeholder = { Text(s.quickNlpPlaceholder) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                parsed?.let { p ->
-                    Text(
-                        text = if (p.isUncertain) s.quickNlpUncertain
-                        else "${s.quickNlpParsedPrefix}: ${p.type.name} • ${p.amount?.let { formatMoney(it, currency) } ?: "?"} • ${p.categoryGroup} → ${p.categoryDetail}",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = if (p.isUncertain) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary
+        // Natural Language Quick Entry (shown when creating new)
+        if (!isEditMode) {
+            Card(shape = RoundedCornerShape(16.dp)) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(s.quickNlpTitle, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                    OutlinedTextField(
+                        value = quickInput,
+                        onValueChange = { input ->
+                            quickInput = input
+                            parseQuickTransaction(input)?.let { p ->
+                                txType = p.type
+                                p.amount?.let { amountText = it.toString() }
+                                categoryGroup = p.categoryGroup
+                                if (p.categoryDetail.isNotBlank()) categoryDetail = p.categoryDetail
+                                note = p.note
+                            }
+                        },
+                        placeholder = { Text(s.quickNlpPlaceholder) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
                     )
+                    parsed?.let { p ->
+                        Text(
+                            text = if (p.isUncertain) s.quickNlpUncertain
+                            else "${s.quickNlpParsedPrefix}: ${p.type.name} • ${p.amount?.let { formatMoney(it, currency) } ?: "?"} • ${p.categoryGroup} → ${p.categoryDetail}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (p.isUncertain) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary
+                        )
+                    }
                 }
             }
         }
 
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            listOf(
-                TransactionType.EXPENSE to s.filterExpense,
-                TransactionType.INCOME to s.filterIncome,
-                TransactionType.TRANSFER to s.filterTransfer
-            ).forEach { (type, label) ->
-                FilterChip(
-                    selected = txType == type,
-                    onClick = { txType = type },
-                    label = { Text(label) },
-                    modifier = Modifier.weight(1f)
-                )
+        if (!isEditMode) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                listOf(
+                    TransactionType.EXPENSE to s.filterExpense,
+                    TransactionType.INCOME to s.filterIncome,
+                    TransactionType.TRANSFER to s.filterTransfer
+                ).forEach { (type, label) ->
+                    FilterChip(
+                        selected = txType == type,
+                        onClick = { txType = type },
+                        label = { Text(label) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
         }
 
@@ -754,16 +848,52 @@ fun AddTransactionScreen(
             modifier = Modifier.fillMaxWidth()
         )
 
+        // Date Selector Chips
+        Row(
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            listOf(
+                0 to (if (s.isEnglish) "Today" else "Hôm nay"),
+                1 to (if (s.isEnglish) "Yesterday" else "Hôm qua"),
+                2 to (if (s.isEnglish) "2 days ago" else "2 ngày trước"),
+                7 to (if (s.isEnglish) "1 week ago" else "1 tuần trước")
+            ).forEach { (d, label) ->
+                FilterChip(
+                    selected = daysAgo == d,
+                    onClick = { daysAgo = d },
+                    label = { Text(label) }
+                )
+            }
+        }
+
         when (txType) {
             TransactionType.EXPENSE -> {
+                Text(if (s.isEnglish) "Wallet:" else "Ví chi tiêu:", style = MaterialTheme.typography.labelMedium)
                 Row(
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    listOf("Ăn uống", "Di chuyển", "Nhà ở", "Mua sắm", "Giải trí", "Sức khỏe", "Giáo dục").forEach { g ->
+                    expenseWallets.forEach { w ->
+                        FilterChip(
+                            selected = selectedExpenseWalletId == w.id,
+                            onClick = { selectedExpenseWalletId = w.id },
+                            label = { Text("${w.icon} ${w.name}") }
+                        )
+                    }
+                }
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    expenseGroups.forEach { g ->
                         FilterChip(
                             selected = categoryGroup == g,
-                            onClick = { categoryGroup = g },
+                            onClick = {
+                                categoryGroup = g
+                                val firstDetail = dbCategories.firstOrNull { !it.isIncome && it.groupName == g }?.detailName
+                                if (firstDetail != null) categoryDetail = firstDetail
+                            },
                             label = { Text(g) }
                         )
                     }
@@ -794,7 +924,7 @@ fun AddTransactionScreen(
 
             TransactionType.INCOME -> {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
-                    listOf("Lương", "Thưởng", "Freelance", "Thu nhập khác").forEach { inc ->
+                    incomeDetails.forEach { inc ->
                         FilterChip(
                             selected = categoryDetail == inc,
                             onClick = { categoryDetail = inc },
@@ -847,28 +977,66 @@ fun AddTransactionScreen(
         Button(
             onClick = {
                 val amt = amountText.toLongOrNull() ?: 0L
-                when (txType) {
-                    TransactionType.INCOME -> viewModel.recordIncome(amt, categoryDetail, note, onDismiss)
-                    TransactionType.EXPENSE -> viewModel.recordExpense(
-                        amount = amt,
-                        walletId = AppDatabase.SPENDING_WALLET_ID,
-                        group = categoryGroup,
-                        detail = categoryDetail,
-                        isPlanned = isPlanned,
-                        note = note,
+                val chosenTimestamp = if (daysAgo == 0) {
+                    existingTx?.timestamp ?: System.currentTimeMillis()
+                } else {
+                    LocalDate.now().minusDays(daysAgo.toLong())
+                        .atTime(12, 0)
+                        .atZone(ZoneId.systemDefault())
+                        .toInstant()
+                        .toEpochMilli()
+                }
+
+                if (existingTx != null) {
+                    val fromId = if (txType == TransactionType.TRANSFER) {
+                        if (transferFromMain) AppDatabase.MAIN_WALLET_ID else selectedSubWalletId
+                    } else null
+                    val toId = if (txType == TransactionType.TRANSFER) {
+                        if (transferFromMain) selectedSubWalletId else AppDatabase.MAIN_WALLET_ID
+                    } else null
+                    val wId = when (txType) {
+                        TransactionType.INCOME -> AppDatabase.MAIN_WALLET_ID
+                        TransactionType.EXPENSE -> selectedExpenseWalletId
+                        TransactionType.TRANSFER -> null
+                    }
+                    viewModel.updateTransaction(
+                        txId = existingTx.id,
+                        newAmount = amt,
+                        newWalletId = wId,
+                        newFromWalletId = fromId,
+                        newToWalletId = toId,
+                        newGroup = if (txType == TransactionType.INCOME) "Thu nhập" else categoryGroup,
+                        newDetail = categoryDetail,
+                        newIsPlanned = isPlanned,
+                        newNote = note,
+                        newTimestamp = chosenTimestamp,
                         onSuccess = onDismiss
                     )
-                    TransactionType.TRANSFER -> {
-                        val fromId = if (transferFromMain) AppDatabase.MAIN_WALLET_ID else selectedSubWalletId
-                        val toId = if (transferFromMain) selectedSubWalletId else AppDatabase.MAIN_WALLET_ID
-                        viewModel.recordTransfer(amt, fromId, toId, note, onDismiss)
+                } else {
+                    when (txType) {
+                        TransactionType.INCOME -> viewModel.recordIncome(amt, categoryDetail, note, chosenTimestamp, onDismiss)
+                        TransactionType.EXPENSE -> viewModel.recordExpense(
+                            amount = amt,
+                            walletId = selectedExpenseWalletId,
+                            group = categoryGroup,
+                            detail = categoryDetail,
+                            isPlanned = isPlanned,
+                            note = note,
+                            timestamp = chosenTimestamp,
+                            onSuccess = onDismiss
+                        )
+                        TransactionType.TRANSFER -> {
+                            val fromId = if (transferFromMain) AppDatabase.MAIN_WALLET_ID else selectedSubWalletId
+                            val toId = if (transferFromMain) selectedSubWalletId else AppDatabase.MAIN_WALLET_ID
+                            viewModel.recordTransfer(amt, fromId, toId, note, chosenTimestamp, onDismiss)
+                        }
                     }
                 }
             },
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(14.dp)
         ) {
-            Text(s.saveTxBtn)
+            Text(if (isEditMode) (if (s.isEnglish) "Save Changes" else "Lưu thay đổi") else s.saveTxBtn)
         }
     }
 }

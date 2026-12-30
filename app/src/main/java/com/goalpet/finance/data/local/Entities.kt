@@ -171,3 +171,34 @@ data class GoalWithBalance(
     val isOverTarget: Boolean
         get() = targetAmount > 0L && currentBalance > targetAmount
 }
+
+@Entity(tableName = "recurring_transactions")
+data class RecurringTransactionEntity(
+    @PrimaryKey val id: String,
+    val type: TransactionType,
+    val amount: Long,
+    val walletId: String? = null,
+    val fromWalletId: String? = null,
+    val toWalletId: String? = null,
+    val categoryGroup: String = "",
+    val categoryDetail: String = "",
+    val note: String = "",
+    /** Day of month (1..28) when this recurring transaction is due. */
+    val dayOfMonth: Int = 1,
+    val isActive: Boolean = true,
+    val lastExecutedEpochDay: Long? = null,
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+@Entity(
+    tableName = "budgets",
+    indices = [Index(value = ["categoryGroup"], unique = true)]
+)
+data class BudgetEntity(
+    @PrimaryKey val id: String,
+    val categoryGroup: String,
+    val monthlyLimit: Long,
+    val isActive: Boolean = true,
+    val createdAt: Long = System.currentTimeMillis()
+)
+

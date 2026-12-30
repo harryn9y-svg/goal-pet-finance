@@ -386,15 +386,17 @@ fun GoalDetailScreen(
     val goalTransactions by viewModel.observeWalletTransactions(currentGoal.walletId).collectAsState(initial = emptyList())
     val currentStage = petStageForPercent(currentGoal.displayProgressPercent)
     val displayStage = maxOf(currentGoal.highestStageUnlocked, currentStage)
-    val stageMeta = getPetStageMeta(currentGoal.petSpecies, displayStage)
+    val stageMeta = getPetStageMeta(currentGoal.petSpecies, displayStage, isEnglish = s.isEnglish)
     val plan = remember(currentGoal.targetAmount, currentGoal.currentBalance, currentGoal.deadlineEpochDay) {
         calculateSavingsPlan(currentGoal.targetAmount, currentGoal.currentBalance, currentGoal.deadlineEpochDay)
     }
 
     var amountText by remember { mutableStateOf("1000000") }
     var tapIndex by remember { mutableIntStateOf(-1) }
-    val tapLines = remember(currentGoal.petSpecies) { getTapLines(currentGoal.petSpecies) }
+    val tapLines = remember(currentGoal.petSpecies, s.isEnglish) { getTapLines(currentGoal.petSpecies, isEnglish = s.isEnglish) }
     val bubbleText = if (tapIndex >= 0) tapLines[tapIndex % tapLines.size] else stageMeta.encouragingLine
+
+    var showEditGoal by remember { mutableStateOf(false) }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -408,12 +410,17 @@ fun GoalDetailScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 TextButton(onClick = onBack) { Text(s.back) }
-                if (currentGoal.status != GoalStatus.COMPLETED) {
-                    TextButton(onClick = { viewModel.togglePauseGoal(currentGoal.id) }) {
-                        Text(if (currentGoal.status == GoalStatus.PAUSED) s.resume else s.pause)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = { showEditGoal = true }) {
+                        Text(if (s.isEnglish) "Edit" else "Sửa")
                     }
-                } else {
-                    Text(s.completedBadge, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
+                    if (currentGoal.status != GoalStatus.COMPLETED) {
+                        TextButton(onClick = { viewModel.togglePauseGoal(currentGoal.id) }) {
+                            Text(if (currentGoal.status == GoalStatus.PAUSED) s.resume else s.pause)
+                        }
+                    } else {
+                        Text(s.completedBadge, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
+                    }
                 }
             }
         }
@@ -465,7 +472,7 @@ fun GoalDetailScreen(
         // Mystery Next-Stage Preview
         if (displayStage < 4) {
             item {
-                val nextMeta = getPetStageMeta(currentGoal.petSpecies, displayStage + 1)
+                val nextMeta = getPetStageMeta(currentGoal.petSpecies, displayStage + 1, isEnglish = s.isEnglish)
                 val targetForNext = (currentGoal.targetAmount * nextMeta.thresholdPercent) / 100L
                 val neededForNext = (targetForNext - currentGoal.currentBalance).coerceAtLeast(0L)
                 Card(
@@ -661,6 +668,77 @@ fun GoalDetailScreen(
         }
 
         item { Spacer(Modifier.height(48.dp)) }
+    }
+
+    if (showEditGoal) {
+        var editName by remember(currentGoal.id) { mutableStateOf(currentGoal.name) }
+        var editReason by remember(currentGoal.id) { mutableStateOf(currentGoal.reason) }
+        var editTarget by remember(currentGoal.id) { mutableStateOf(currentGoal.targetAmount.toString()) }
+        var editPetName by remember(currentGoal.id) { mutableStateOf(currentGoal.petName) }
+
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { showEditGoal = false },
+            title = { Text(if (s.isEnglish) "Edit Goal" else "Chỉnh sửa mục tiêu") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = editName,
+                        onValueChange = { editName = it },
+                        label = { Text(s.goalNameLabel) },
+                        singleLine = true
+                    )
+                    OutlinedTextField(
+                        value = editTarget,
+                        onValueChange = { editTarget = it.filter(Char::isDigit) },
+                        label = { Text(s.targetAmountLabel) },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true
+                    )
+                    OutlinedTextField(
+                        value = editReason,
+                        onValueChange = { editReason = it },
+                        label = { Text(s.goalReasonLabel) },
+                        singleLine = true
+                    )
+                    OutlinedTextField(
+                        value = editPetName,
+                        onValueChange = { editPetName = it },
+                        label = { Text(s.petNameLabel) },
+                        singleLine = true
+                    )
+                    if (currentGoal.status != GoalStatus.ARCHIVED) {
+                        OutlinedButton(
+                            onClick = {
+                                viewModel.archiveGoal(currentGoal.id) {
+                                    showEditGoal = false
+                                    onBack()
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(if (s.isEnglish) "Archive Goal" else "Lưu trữ mục tiêu")
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    val amt = editTarget.toLongOrNull() ?: currentGoal.targetAmount
+                    viewModel.updateGoal(
+                        goalId = currentGoal.id,
+                        name = editName,
+                        reason = editReason,
+                        icon = currentGoal.icon,
+                        targetAmount = amt,
+                        deadlineEpochDay = currentGoal.deadlineEpochDay,
+                        petName = editPetName
+                    ) { showEditGoal = false }
+                }) { Text(if (s.isEnglish) "Save" else "Lưu") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showEditGoal = false }) { Text(s.cancel) }
+            }
+        )
     }
 }
 

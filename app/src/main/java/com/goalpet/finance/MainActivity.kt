@@ -8,6 +8,9 @@ import com.goalpet.finance.ui.GoalPetApp
 import com.goalpet.finance.ui.theme.GoalPetFinanceTheme
 
 class MainActivity : FragmentActivity() {
+
+    var onAppBackgrounded: (() -> Unit)? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -15,6 +18,13 @@ class MainActivity : FragmentActivity() {
             GoalPetFinanceTheme {
                 GoalPetApp()
             }
+        }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (!isChangingConfigurations) {
+            onAppBackgrounded?.invoke()
         }
     }
 }

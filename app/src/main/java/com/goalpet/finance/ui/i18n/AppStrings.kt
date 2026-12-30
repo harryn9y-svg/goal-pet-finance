@@ -146,7 +146,125 @@ data class AppStrings(
     val dataPrivacyTitle: String,
     val dataPrivacyDesc: String,
     val appInfoTitle: String,
-    val appVersionLabel: String
+    val appVersionLabel: String,
+
+    // Language flag helper for domain calculators (e.g., Pet dialogues)
+    val isEnglish: Boolean,
+
+    // Onboarding
+    val onboardingSkip: String,
+    val onboardingNext: String,
+    val onboardingBack: String,
+    val onboardingFinish: String,
+    val onboardingStepLabel: String,
+    val onboardingWelcomeTitle: String,
+    val onboardingWelcomeSubtitle: String,
+    val onboardingTrustLocalTitle: String,
+    val onboardingTrustLocalDesc: String,
+    val onboardingTrustSelfReportedTitle: String,
+    val onboardingTrustSelfReportedDesc: String,
+    val onboardingTrustPetTitle: String,
+    val onboardingTrustPetDesc: String,
+    val onboardingBalancesTitle: String,
+    val onboardingBalancesSubtitle: String,
+    val onboardingBalancesOptionalNote: String,
+    val walletMainLabel: String,
+    val walletSpendingLabel: String,
+    val walletSavingsLabel: String,
+    val walletInvestmentLabel: String,
+    val onboardingGoalTitle: String,
+    val onboardingGoalSubtitle: String,
+    val onboardingGoalOptionalNote: String,
+    val onboardingPickSpeciesLabel: String,
+    val onboardingSpeciesMochiLabel: String,
+    val onboardingSpeciesKitsuneLabel: String,
+    val onboardingSpeciesPokoLabel: String,
+
+    // Edit Transaction
+    val editTxTitle: String,
+    val editTxAction: String,
+    val editTxSaveBtn: String,
+
+    // Edit / Archive Goal
+    val editGoalTitle: String,
+    val editGoalAction: String,
+    val saveChangesBtn: String,
+    val archiveGoalAction: String,
+    val archiveGoalTitle: String,
+    val archiveGoalMessage: String,
+    val archiveGoalConfirm: String,
+    val archivedSection: String,
+
+    // Wallet Detail
+    val walletDetailTitle: String,
+    val walletTransactionsTitle: String,
+    val walletEmptyTransactions: String,
+    val walletQuickTransfer: String,
+
+    // Categories
+    val categoriesTitle: String,
+    val manageCategoriesTitle: String,
+    val addCategoryBtn: String,
+    val categoryNameLabel: String,
+    val categoryGroupLabel: String,
+    val customCategoryBadge: String,
+    val deleteCategoryConfirm: String,
+
+    // Recurring Transactions
+    val recurringTitle: String,
+    val addRecurringBtn: String,
+    val recurringFrequencyLabel: String,
+    val recurringDaily: String,
+    val recurringWeekly: String,
+    val recurringMonthly: String,
+    val recurringNextDuePrefix: String,
+    val recurringEmpty: String,
+    val recurringRunNow: String,
+    val recurringActiveLabel: String,
+    val recurringPausedLabel: String,
+
+    // Optional Budgets
+    val budgetsTitle: String,
+    val budgetsSubtitle: String,
+    val addBudgetBtn: String,
+    val budgetMonthlyLimitLabel: String,
+    val budgetSpentOf: String,
+    val budgetOverLimitNote: String,
+    val budgetCalmNote: String,
+    val budgetEmpty: String,
+
+    // Proactive Pet Awareness
+    val petAwarenessTitle: String,
+    val petAwarenessWelcome: String,
+    val petAwarenessOnTrack: String,
+    val petAwarenessGentleNudge: String,
+    val petAwarenessUnexpectedComfort: String,
+    val petAwarenessMilestoneNear: String,
+
+    // Backup / Restore
+    val backupRestoreTitle: String,
+    val backupRestoreDesc: String,
+    val exportBackupBtn: String,
+    val importBackupBtn: String,
+    val backupSuccessMsg: String,
+    val restoreSuccessMsg: String,
+    val restoreWarningMsg: String,
+
+    // Recovery Code
+    val recoveryCodeTitle: String,
+    val recoveryCodeDesc: String,
+    val generateRecoveryCodeBtn: String,
+    val recoveryCodeCopyHint: String,
+    val enterRecoveryCodeLabel: String,
+    val useRecoveryCodeBtn: String,
+    val recoveryCodeInvalidMsg: String,
+
+    // Theme Mode
+    val themeSectionTitle: String,
+    val themeSectionDesc: String,
+    val themeSystem: String,
+    val themeLight: String,
+    val themeDark: String
 )
 
 val VietnameseStrings = AppStrings(
@@ -274,7 +392,124 @@ val VietnameseStrings = AppStrings(
     dataPrivacyTitle = "Quyền riêng tư & Dữ liệu cục bộ",
     dataPrivacyDesc = "Toàn bộ số dư, mục tiêu và giao dịch được lưu trữ hoàn toàn trên thiết bị của bạn (Local-first) và do bạn tự khai báo. Ứng dụng không kết nối API ngân hàng hay chứng khoán.",
     appInfoTitle = "Thông tin ứng dụng",
-    appVersionLabel = "Phiên bản: GoalPet Finance v0.1.1 (MVP)"
+    appVersionLabel = "Phiên bản: GoalPet Finance v0.3.0",
+
+    isEnglish = false,
+
+    // Onboarding
+    onboardingSkip = "Bỏ qua",
+    onboardingNext = "Tiếp tục",
+    onboardingBack = "Quay lại",
+    onboardingFinish = "Bắt đầu ngay",
+    onboardingStepLabel = "Bước %d / 3",
+    onboardingWelcomeTitle = "Save for what matters",
+    onboardingWelcomeSubtitle = "Quản lý tài chính cá nhân nhẹ nhàng, tách biệt ví rõ ràng và nuôi dưỡng Virtual Pet cùng từng khoản tiết kiệm thật.",
+    onboardingTrustLocalTitle = "Dữ liệu cục bộ (Local-first)",
+    onboardingTrustLocalDesc = "Toàn bộ số dư và giao dịch nằm trên thiết bị của bạn, không tải lên máy chủ.",
+    onboardingTrustSelfReportedTitle = "Tự khai báo • Không kết nối ngân hàng",
+    onboardingTrustSelfReportedDesc = "Chủ động ghi nhận theo nhịp của bạn, không yêu cầu mật khẩu hay API ngân hàng.",
+    onboardingTrustPetTitle = "Virtual Pet không trừng phạt",
+    onboardingTrustPetDesc = "Pet chỉ lớn lên khi bạn tiết kiệm — rút tiền không bao giờ làm tụt cấp hay mất kỷ niệm.",
+    onboardingBalancesTitle = "Số dư ban đầu của các ví",
+    onboardingBalancesSubtitle = "Nhập nhanh số dư hiện tại nếu muốn (có thể để trống hoặc chỉnh lại bất cứ lúc nào).",
+    onboardingBalancesOptionalNote = "Tất cả số dư đều không bắt buộc • Mặc định là 0.",
+    walletMainLabel = "Ví chính (Main Wallet)",
+    walletSpendingLabel = "Ví tiêu dùng (Spending)",
+    walletSavingsLabel = "Ví tiết kiệm (Savings)",
+    walletInvestmentLabel = "Ví đầu tư (Investment)",
+    onboardingGoalTitle = "Mục tiêu & Virtual Pet đầu tiên",
+    onboardingGoalSubtitle = "Đặt một mục tiêu ý nghĩa để nhận người bạn đồng hành đầu tiên của bạn.",
+    onboardingGoalOptionalNote = "Bạn có thể để trống tên hoặc số tiền nếu muốn tạo mục tiêu sau.",
+    onboardingPickSpeciesLabel = "Chọn loài Virtual Pet",
+    onboardingSpeciesMochiLabel = "Mèo Mây",
+    onboardingSpeciesKitsuneLabel = "Cáo Sakura",
+    onboardingSpeciesPokoLabel = "Rùa Ngọc",
+
+    // Edit Transaction
+    editTxTitle = "Chỉnh sửa giao dịch",
+    editTxAction = "Sửa",
+    editTxSaveBtn = "Lưu thay đổi",
+
+    // Edit / Archive Goal
+    editGoalTitle = "Chỉnh sửa mục tiêu",
+    editGoalAction = "Chỉnh sửa",
+    saveChangesBtn = "Lưu thay đổi",
+    archiveGoalAction = "Lưu trữ mục tiêu",
+    archiveGoalTitle = "Lưu trữ mục tiêu này?",
+    archiveGoalMessage = "Mục tiêu sẽ được ẩn khỏi danh sách chính nhưng vẫn giữ nguyên số dư ví và toàn bộ kỷ niệm của Pet.",
+    archiveGoalConfirm = "Lưu trữ",
+    archivedSection = "Đã lưu trữ",
+
+    // Wallet Detail
+    walletDetailTitle = "Chi tiết ví",
+    walletTransactionsTitle = "Giao dịch của ví",
+    walletEmptyTransactions = "Ví này chưa có giao dịch nào.",
+    walletQuickTransfer = "Chuyển tiền nhanh",
+
+    // Categories
+    categoriesTitle = "Danh mục",
+    manageCategoriesTitle = "Quản lý danh mục",
+    addCategoryBtn = "+ Thêm danh mục",
+    categoryNameLabel = "Tên danh mục",
+    categoryGroupLabel = "Nhóm danh mục",
+    customCategoryBadge = "Tùy chỉnh",
+    deleteCategoryConfirm = "Xóa danh mục tùy chỉnh này?",
+
+    // Recurring Transactions
+    recurringTitle = "Giao dịch định kỳ",
+    addRecurringBtn = "+ Thêm định kỳ",
+    recurringFrequencyLabel = "Chu kỳ lặp lại",
+    recurringDaily = "Hằng ngày",
+    recurringWeekly = "Hằng tuần",
+    recurringMonthly = "Hằng tháng",
+    recurringNextDuePrefix = "Kỳ tiếp theo",
+    recurringEmpty = "Chưa có giao dịch định kỳ nào. Thêm tiền nhà, lương hoặc gói cước để ghi nhận nhanh hơn.",
+    recurringRunNow = "Ghi nhận ngay",
+    recurringActiveLabel = "Đang bật",
+    recurringPausedLabel = "Tạm dừng",
+
+    // Optional Budgets
+    budgetsTitle = "Ngân sách tùy chọn",
+    budgetsSubtitle = "Đặt hạn mức nhẹ nhàng theo tháng để theo dõi mà không áp lực.",
+    addBudgetBtn = "+ Thêm ngân sách",
+    budgetMonthlyLimitLabel = "Hạn mức tháng",
+    budgetSpentOf = "Đã chi %s / %s",
+    budgetOverLimitNote = "Đã vượt hạn mức nhẹ — bạn có thể xem lại hoặc điều chỉnh linh hoạt.",
+    budgetCalmNote = "Ngân sách hoàn toàn tùy chọn và không bao giờ phạt Virtual Pet của bạn.",
+    budgetEmpty = "Chưa đặt ngân sách nào. Thêm hạn mức cho nhóm chi tiêu bạn muốn quan sát.",
+
+    // Proactive Pet Awareness
+    petAwarenessTitle = "Lời nhắn từ Pet",
+    petAwarenessWelcome = "Chào bạn! Hôm nay mình cùng tiến thêm một bước nhỏ nhé ✨",
+    petAwarenessOnTrack = "Nhịp tiết kiệm của bạn rất ổn định — tiếp tục giữ vững nhé 💚",
+    petAwarenessGentleNudge = "Vài ngày rồi chưa ghé thăm mục tiêu — dù một khoản nhỏ cũng rất đáng quý 🌱",
+    petAwarenessUnexpectedComfort = "Có khoản chi ngoài dự kiến cũng không sao cả, mình vẫn ở đây đồng hành cùng bạn 💛",
+    petAwarenessMilestoneNear = "Chỉ còn %s nữa là mở khóa hình thái mới rồi! 🌟",
+
+    // Backup / Restore
+    backupRestoreTitle = "Sao lưu & Khôi phục",
+    backupRestoreDesc = "Xuất hoặc nhập bản sao lưu JSON cục bộ để chủ động bảo vệ dữ liệu của bạn.",
+    exportBackupBtn = "Xuất file sao lưu (JSON)",
+    importBackupBtn = "Khôi phục từ file JSON",
+    backupSuccessMsg = "Đã xuất bản sao lưu thành công.",
+    restoreSuccessMsg = "Đã khôi phục dữ liệu thành công.",
+    restoreWarningMsg = "Khôi phục sẽ ghi đè dữ liệu hiện tại trên thiết bị.",
+
+    // Recovery Code
+    recoveryCodeTitle = "Mã khôi phục khóa ứng dụng",
+    recoveryCodeDesc = "Lưu mã khôi phục phòng trường hợp quên mã PIN. Mã chỉ lưu cục bộ trên thiết bị.",
+    generateRecoveryCodeBtn = "Tạo mã khôi phục mới",
+    recoveryCodeCopyHint = "Hãy ghi lại mã này ở nơi an toàn.",
+    enterRecoveryCodeLabel = "Nhập mã khôi phục",
+    useRecoveryCodeBtn = "Mở khóa bằng mã khôi phục",
+    recoveryCodeInvalidMsg = "Mã khôi phục không hợp lệ.",
+
+    // Theme Mode
+    themeSectionTitle = "Giao diện hiển thị",
+    themeSectionDesc = "Chọn chế độ Sáng, Tối hoặc tự động theo hệ thống.",
+    themeSystem = "Hệ thống",
+    themeLight = "Sáng",
+    themeDark = "Tối"
 )
 
 val EnglishStrings = AppStrings(
@@ -402,7 +637,124 @@ val EnglishStrings = AppStrings(
     dataPrivacyTitle = "Privacy & Local-first Data",
     dataPrivacyDesc = "All balances, goals, and transactions are stored locally on your device and self-reported by you. No bank or brokerage API integration.",
     appInfoTitle = "About App",
-    appVersionLabel = "Version: GoalPet Finance v0.1.1 (MVP)"
+    appVersionLabel = "Version: GoalPet Finance v0.3.0",
+
+    isEnglish = true,
+
+    // Onboarding
+    onboardingSkip = "Skip",
+    onboardingNext = "Continue",
+    onboardingBack = "Back",
+    onboardingFinish = "Get Started",
+    onboardingStepLabel = "Step %d of 3",
+    onboardingWelcomeTitle = "Save for what matters",
+    onboardingWelcomeSubtitle = "Calm personal finance with clear wallet separation and a Virtual Pet that grows alongside your real savings.",
+    onboardingTrustLocalTitle = "Local-first Privacy",
+    onboardingTrustLocalDesc = "All balances and transactions stay privately on your device — never uploaded to a server.",
+    onboardingTrustSelfReportedTitle = "Self-reported • No Bank API",
+    onboardingTrustSelfReportedDesc = "Record at your own pace with zero bank logins, credentials, or third-party syncing.",
+    onboardingTrustPetTitle = "Non-punitive Virtual Pet",
+    onboardingTrustPetDesc = "Your pet grows as you save — withdrawing money never lowers its level or erases milestones.",
+    onboardingBalancesTitle = "Opening Wallet Balances",
+    onboardingBalancesSubtitle = "Optionally enter your starting balances (you can leave them at 0 or edit anytime).",
+    onboardingBalancesOptionalNote = "All fields are optional • Blank values default to 0.",
+    walletMainLabel = "Main Wallet",
+    walletSpendingLabel = "Spending Wallet",
+    walletSavingsLabel = "Savings Wallet",
+    walletInvestmentLabel = "Investment Wallet",
+    onboardingGoalTitle = "Your First Goal & Virtual Pet",
+    onboardingGoalSubtitle = "Set a meaningful savings goal and adopt your first companion pet.",
+    onboardingGoalOptionalNote = "Leave the name or target empty if you prefer to create a goal later.",
+    onboardingPickSpeciesLabel = "Choose your Virtual Pet",
+    onboardingSpeciesMochiLabel = "Cloud Cat",
+    onboardingSpeciesKitsuneLabel = "Sakura Fox",
+    onboardingSpeciesPokoLabel = "Jade Turtle",
+
+    // Edit Transaction
+    editTxTitle = "Edit Transaction",
+    editTxAction = "Edit",
+    editTxSaveBtn = "Save Changes",
+
+    // Edit / Archive Goal
+    editGoalTitle = "Edit Goal",
+    editGoalAction = "Edit",
+    saveChangesBtn = "Save Changes",
+    archiveGoalAction = "Archive Goal",
+    archiveGoalTitle = "Archive this goal?",
+    archiveGoalMessage = "This goal will be hidden from the active list while preserving its wallet balance and all pet milestones.",
+    archiveGoalConfirm = "Archive",
+    archivedSection = "Archived",
+
+    // Wallet Detail
+    walletDetailTitle = "Wallet Details",
+    walletTransactionsTitle = "Wallet Transactions",
+    walletEmptyTransactions = "No transactions recorded for this wallet yet.",
+    walletQuickTransfer = "Quick Transfer",
+
+    // Categories
+    categoriesTitle = "Categories",
+    manageCategoriesTitle = "Manage Categories",
+    addCategoryBtn = "+ Add Category",
+    categoryNameLabel = "Category name",
+    categoryGroupLabel = "Category group",
+    customCategoryBadge = "Custom",
+    deleteCategoryConfirm = "Delete this custom category?",
+
+    // Recurring Transactions
+    recurringTitle = "Recurring Transactions",
+    addRecurringBtn = "+ Add Recurring",
+    recurringFrequencyLabel = "Frequency",
+    recurringDaily = "Daily",
+    recurringWeekly = "Weekly",
+    recurringMonthly = "Monthly",
+    recurringNextDuePrefix = "Next due",
+    recurringEmpty = "No recurring transactions yet. Add rent, salary, or subscriptions for faster logging.",
+    recurringRunNow = "Record Now",
+    recurringActiveLabel = "Active",
+    recurringPausedLabel = "Paused",
+
+    // Optional Budgets
+    budgetsTitle = "Optional Budgets",
+    budgetsSubtitle = "Set gentle monthly guides to stay aware without stress.",
+    addBudgetBtn = "+ Add Budget",
+    budgetMonthlyLimitLabel = "Monthly limit",
+    budgetSpentOf = "Spent %s of %s",
+    budgetOverLimitNote = "Slightly over your monthly guide — review or adjust calmly anytime.",
+    budgetCalmNote = "Budgets are completely optional and never penalize your Virtual Pet.",
+    budgetEmpty = "No budgets set yet. Add a guide for any category you'd like to keep an eye on.",
+
+    // Proactive Pet Awareness
+    petAwarenessTitle = "Note from your Pet",
+    petAwarenessWelcome = "Hi there! Ready to take one small step today? ✨",
+    petAwarenessOnTrack = "Your savings rhythm looks steady — keep it up! 💚",
+    petAwarenessGentleNudge = "It's been a few days — even a tiny deposit counts! 🌱",
+    petAwarenessUnexpectedComfort = "Unexpected expenses happen and that's okay — I'm still right here with you 💛",
+    petAwarenessMilestoneNear = "Only %s left until the next evolution! 🌟",
+
+    // Backup / Restore
+    backupRestoreTitle = "Backup & Restore",
+    backupRestoreDesc = "Export or import a local JSON backup so you stay in full control of your data.",
+    exportBackupBtn = "Export Backup (JSON)",
+    importBackupBtn = "Restore from JSON",
+    backupSuccessMsg = "Backup exported successfully.",
+    restoreSuccessMsg = "Data restored successfully.",
+    restoreWarningMsg = "Restoring will replace current data on this device.",
+
+    // Recovery Code
+    recoveryCodeTitle = "App Lock Recovery Code",
+    recoveryCodeDesc = "Save a recovery code in case you forget your PIN. Stored locally on your device only.",
+    generateRecoveryCodeBtn = "Generate New Recovery Code",
+    recoveryCodeCopyHint = "Write this code down and keep it somewhere safe.",
+    enterRecoveryCodeLabel = "Enter recovery code",
+    useRecoveryCodeBtn = "Unlock with Recovery Code",
+    recoveryCodeInvalidMsg = "Invalid recovery code.",
+
+    // Theme Mode
+    themeSectionTitle = "Appearance",
+    themeSectionDesc = "Choose Light, Dark, or follow your system theme.",
+    themeSystem = "System",
+    themeLight = "Light",
+    themeDark = "Dark"
 )
 
 fun stringsFor(language: AppLanguage): AppStrings = when (language) {
