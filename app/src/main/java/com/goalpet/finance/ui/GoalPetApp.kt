@@ -123,6 +123,7 @@ fun GoalPetApp(
     val exportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json")
     ) { uri ->
+        (context as? MainActivity)?.suppressNextAutoLock = false
         if (uri != null) {
             scope.launch {
                 try {
@@ -147,6 +148,7 @@ fun GoalPetApp(
     val importLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
+        (context as? MainActivity)?.suppressNextAutoLock = false
         if (uri != null) {
             scope.launch {
                 try {

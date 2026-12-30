@@ -828,9 +828,19 @@ fun AddTransactionScreen(
         }
     }
 
+    fun findMainActivity(ctx: android.content.Context): com.goalpet.finance.MainActivity? {
+        var current: android.content.Context? = ctx
+        while (current is android.content.ContextWrapper) {
+            if (current is com.goalpet.finance.MainActivity) return current
+            current = current.baseContext
+        }
+        return current as? com.goalpet.finance.MainActivity
+    }
+
     val voiceLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
     ) { result ->
+        findMainActivity(context)?.suppressNextAutoLock = false
         if (result.resultCode == Activity.RESULT_OK) {
             val spoken = result.data
                 ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
@@ -848,15 +858,6 @@ fun AddTransactionScreen(
         } else {
             appendNextVoice = false
         }
-    }
-
-    fun findMainActivity(ctx: android.content.Context): com.goalpet.finance.MainActivity? {
-        var current: android.content.Context? = ctx
-        while (current is android.content.ContextWrapper) {
-            if (current is com.goalpet.finance.MainActivity) return current
-            current = current.baseContext
-        }
-        return current as? com.goalpet.finance.MainActivity
     }
 
     fun launchSpeech(append: Boolean) {
