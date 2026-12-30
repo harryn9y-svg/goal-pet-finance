@@ -223,13 +223,6 @@ fun GoalsHomeScreen(
                         ) {
                             Text(s.createFirstGoal)
                         }
-                        OutlinedButton(
-                            onClick = { viewModel.seedDemoData() },
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(12.dp)
-                        ) {
-                            Text(s.loadDemoData)
-                        }
                     }
                 }
             }
@@ -676,7 +669,7 @@ fun GoalDetailScreen(
                     Text(
                         text = "${if (isDeposit) "+" else "-"}${formatMoney(tx.amount, currency)}",
                         style = MaterialTheme.typography.titleMedium,
-                        color = if (isDeposit) MaterialTheme.colorScheme.primary else Color(0xFF5C6BC0)
+                        color = if (isDeposit) MaterialTheme.colorScheme.primary else LocalAppExtendedColors.current.transferAccent
                     )
                 }
             }

@@ -38,7 +38,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -46,7 +45,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -97,7 +95,7 @@ fun WalletsScreen(
     val totalAssets by viewModel.totalAssets.collectAsState()
 
     val activeWallets = remember(wallets) { wallets.filter { !it.isArchived } }
-    val archivedWallets = remember(wallets) { wallets.filter { it.isArchived } }
+    val archivedWallets = remember(wallets) { wallets.filter { it.isArchived && it.type != WalletType.GOAL } }
     val mainWallet = activeWallets.find { it.type == WalletType.MAIN }
     val subWallets = activeWallets.filter {
         it.type in listOf(WalletType.SPENDING, WalletType.SAVINGS, WalletType.INVESTMENT, WalletType.CUSTOM)
@@ -378,7 +376,7 @@ fun TransactionsScreen(
             Card(modifier = Modifier.weight(1f), shape = RoundedCornerShape(14.dp)) {
                 Column(Modifier.padding(12.dp)) {
                     Text(s.totalExpenseLabel, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("-${formatMoney(totalExpense, currency)}", style = MaterialTheme.typography.titleMedium, color = Color(0xFF3B5B76))
+                    Text("-${formatMoney(totalExpense, currency)}", style = MaterialTheme.typography.titleMedium, color = LocalAppExtendedColors.current.expenseAccent)
                 }
             }
         }
@@ -773,9 +771,9 @@ fun AddTransactionScreen(
     var categoryDetail by remember { mutableStateOf(existingTx?.categoryDetail ?: "Ăn sáng") }
     var isPlanned by remember { mutableStateOf(existingTx?.isPlanned ?: true) }
     var note by remember { mutableStateOf(existingTx?.note ?: "") }
-    var daysAgo by remember { mutableIntStateOf(0) }
+    var selectedDaysAgo by remember(editTxId) { mutableStateOf<Int?>(if (isEditMode) null else 0) }
     var transferFromMain by remember { mutableStateOf(existingTx?.fromWalletId == null || existingTx.fromWalletId == AppDatabase.MAIN_WALLET_ID) }
-    var selectedSubWalletId by remember(nonMainWallets) {
+    var selectedSubWalletId by remember(editTxId) {
         val initialSub = when {
             existingTx == null -> nonMainWallets.firstOrNull()?.id ?: AppDatabase.SPENDING_WALLET_ID
             existingTx.fromWalletId == AppDatabase.MAIN_WALLET_ID -> existingTx.toWalletId ?: AppDatabase.SPENDING_WALLET_ID
@@ -863,7 +861,14 @@ fun AddTransactionScreen(
                 ).forEach { (type, label) ->
                     FilterChip(
                         selected = txType == type,
-                        onClick = { txType = type },
+                        onClick = {
+                            txType = type
+                            if (type == TransactionType.INCOME && categoryDetail !in incomeDetails) {
+                                categoryDetail = incomeDetails.first()
+                            } else if (type == TransactionType.EXPENSE && categoryDetail in incomeDetails) {
+                                categoryDetail = dbCategories.firstOrNull { !it.isIncome && it.groupName == categoryGroup }?.detailName ?: "Ăn sáng"
+                            }
+                        },
                         label = { Text(label) },
                         modifier = Modifier.weight(1f)
                     )
@@ -919,8 +924,8 @@ fun AddTransactionScreen(
                 7 to (if (s.isEnglish) "1 week ago" else "1 tuần trước")
             ).forEach { (d, label) ->
                 FilterChip(
-                    selected = daysAgo == d,
-                    onClick = { daysAgo = d },
+                    selected = selectedDaysAgo == d,
+                    onClick = { selectedDaysAgo = d },
                     label = { Text(label) }
                 )
             }
@@ -1036,10 +1041,10 @@ fun AddTransactionScreen(
         Button(
             onClick = {
                 val amt = amountText.toLongOrNull() ?: 0L
-                val chosenTimestamp = if (daysAgo == 0) {
-                    existingTx?.timestamp ?: System.currentTimeMillis()
-                } else {
-                    LocalDate.now().minusDays(daysAgo.toLong())
+                val chosenTimestamp = when (val d = selectedDaysAgo) {
+                    null -> existingTx?.timestamp ?: System.currentTimeMillis()
+                    0 -> System.currentTimeMillis()
+                    else -> LocalDate.now().minusDays(d.toLong())
                         .atTime(12, 0)
                         .atZone(ZoneId.systemDefault())
                         .toInstant()

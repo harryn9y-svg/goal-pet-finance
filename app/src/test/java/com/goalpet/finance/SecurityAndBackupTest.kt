@@ -4,11 +4,13 @@ import com.goalpet.finance.data.AppPreferences
 import com.goalpet.finance.data.AppThemeMode
 import com.goalpet.finance.data.BackupPayload
 import com.goalpet.finance.data.LocalBackupManager
+import com.goalpet.finance.data.local.BudgetEntity
 import com.goalpet.finance.data.local.CategoryEntity
 import com.goalpet.finance.data.local.GoalEntity
 import com.goalpet.finance.data.local.GoalStatus
 import com.goalpet.finance.data.local.PetMilestoneEntity
 import com.goalpet.finance.data.local.PetSpecies
+import com.goalpet.finance.data.local.RecurringTransactionEntity
 import com.goalpet.finance.data.local.TransactionEntity
 import com.goalpet.finance.data.local.TransactionType
 import com.goalpet.finance.data.local.WalletEntity
@@ -169,6 +171,97 @@ class SecurityAndBackupTest {
     }
 
     @Test
+    fun localBackupManager_roundTripsRecurringAndBudgetsAndReadsV1Json() {
+        val recurring = listOf(
+            RecurringTransactionEntity(
+                id = "rec_1",
+                type = TransactionType.EXPENSE,
+                amount = 4_500_000L,
+                walletId = "w_spending",
+                fromWalletId = null,
+                toWalletId = null,
+                categoryGroup = "Nhà ở",
+                categoryDetail = "Tiền thuê nhà",
+                note = "Thuê trọ hàng tháng",
+                dayOfMonth = 5,
+                isActive = true,
+                lastExecutedEpochDay = 20_105L,
+                createdAt = 1_700_000_600_000L
+            ),
+            RecurringTransactionEntity(
+                id = "rec_2",
+                type = TransactionType.TRANSFER,
+                amount = 2_000_000L,
+                walletId = null,
+                fromWalletId = "w_main",
+                toWalletId = "w_savings",
+                categoryGroup = "",
+                categoryDetail = "",
+                note = "Tiết kiệm định kỳ",
+                dayOfMonth = 15,
+                isActive = false,
+                lastExecutedEpochDay = null,
+                createdAt = 1_700_000_700_000L
+            )
+        )
+        val budgets = listOf(
+            BudgetEntity(
+                id = "bdg_1",
+                categoryGroup = "Ăn uống",
+                monthlyLimit = 3_000_000L,
+                isActive = true,
+                createdAt = 1_700_000_800_000L
+            ),
+            BudgetEntity(
+                id = "bdg_2",
+                categoryGroup = "Giải trí",
+                monthlyLimit = 1_000_000L,
+                isActive = false,
+                createdAt = 1_700_000_900_000L
+            )
+        )
+
+        val json = LocalBackupManager.toJson(
+            wallets = emptyList(),
+            goals = emptyList(),
+            transactions = emptyList(),
+            categories = emptyList(),
+            milestones = emptyList(),
+            recurringTransactions = recurring,
+            budgets = budgets,
+            exportedAt = 1_700_001_000_000L
+        )
+        val restored = LocalBackupManager.fromJson(json)
+
+        assertEquals(2, restored.schemaVersion)
+        assertEquals(recurring, restored.recurringTransactions)
+        assertEquals(budgets, restored.budgets)
+        assertNull(restored.recurringTransactions[0].fromWalletId)
+        assertNull(restored.recurringTransactions[1].walletId)
+        assertNull(restored.recurringTransactions[1].lastExecutedEpochDay)
+
+        val v1Json = """
+            {
+              "schemaVersion": 1,
+              "exportedAt": 1700000000000,
+              "wallets": [
+                {"id": "w_main", "name": "Ví chính", "type": "MAIN", "balance": 1000000, "icon": "🏦", "isArchived": false, "createdAt": 1700000000000}
+              ],
+              "goals": [],
+              "transactions": [],
+              "categories": [],
+              "milestones": []
+            }
+        """.trimIndent()
+        val restoredV1 = LocalBackupManager.fromJson(v1Json)
+
+        assertEquals(1, restoredV1.schemaVersion)
+        assertEquals(1, restoredV1.wallets.size)
+        assertTrue(restoredV1.recurringTransactions.isEmpty())
+        assertTrue(restoredV1.budgets.isEmpty())
+    }
+
+    @Test
     fun localBackupManager_resilientToMissingOptionalFields() {
         val restored = LocalBackupManager.fromJson("{}")
 
@@ -178,5 +271,7 @@ class SecurityAndBackupTest {
         assertTrue(restored.transactions.isEmpty())
         assertTrue(restored.categories.isEmpty())
         assertTrue(restored.milestones.isEmpty())
+        assertTrue(restored.recurringTransactions.isEmpty())
+        assertTrue(restored.budgets.isEmpty())
     }
 }

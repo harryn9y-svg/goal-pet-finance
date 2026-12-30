@@ -157,12 +157,7 @@ fun PinLockScreen(
     LaunchedEffect(lockoutSeconds) {
         if (lockoutSeconds > 0) {
             delay(1_000L)
-            val fromPrefs = prefs.getLockoutRemainingSeconds()
-            lockoutSeconds = if (onVerifyPinWithRateLimit != null) {
-                (lockoutSeconds - 1).coerceAtLeast(0)
-            } else {
-                fromPrefs
-            }
+            lockoutSeconds = prefs.getLockoutRemainingSeconds()
             if (lockoutSeconds == 0) {
                 errorMsg = null
             }
@@ -903,7 +898,7 @@ fun SettingsScreen(
             ) {
                 Text(s.appInfoTitle, style = MaterialTheme.typography.titleMedium)
                 Text(
-                    text = if (isVi) "Phiên bản: GoalPet Finance v0.2.0 (MVP)" else "Version: GoalPet Finance v0.2.0 (MVP)",
+                    text = s.appVersionLabel,
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

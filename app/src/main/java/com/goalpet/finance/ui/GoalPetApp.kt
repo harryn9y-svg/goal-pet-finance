@@ -110,6 +110,51 @@ fun GoalPetApp(viewModel: FinanceViewModel = viewModel()) {
         }
     }
 
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    val exportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                try {
+                    val json = viewModel.exportBackupJson()
+                    withContext(Dispatchers.IO) {
+                        context.contentResolver.openOutputStream(uri)?.use { out ->
+                            out.write(json.toByteArray(Charsets.UTF_8))
+                        }
+                    }
+                    snackbarHostState.showSnackbar(
+                        if (isVi) "Đã xuất bản sao lưu JSON thành công." else "JSON backup exported successfully."
+                    )
+                } catch (e: Exception) {
+                    snackbarHostState.showSnackbar(
+                        if (isVi) "Không thể xuất sao lưu: ${e.message}" else "Export failed: ${e.message}"
+                    )
+                }
+            }
+        }
+    }
+
+    val importLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                try {
+                    val json = withContext(Dispatchers.IO) {
+                        context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                    }
+                    if (json != null) viewModel.importBackupJson(json)
+                } catch (e: Exception) {
+                    snackbarHostState.showSnackbar(
+                        if (isVi) "Không thể đọc tệp sao lưu: ${e.message}" else "Import failed: ${e.message}"
+                    )
+                }
+            }
+        }
+    }
+
     GoalPetFinanceTheme(darkTheme = darkTheme, visualStyle = visualStyle) {
         CompositionLocalProvider(
             LocalAppStrings provides strings,
@@ -126,7 +171,7 @@ fun GoalPetApp(viewModel: FinanceViewModel = viewModel()) {
                 return@CompositionLocalProvider
             }
 
-            if (!isOnboardingDone && goals.isEmpty() && transactions.isEmpty()) {
+            if (!isOnboardingDone) {
                 OnboardingScreen(
                     onComplete = { mainBal, spendBal, saveBal, invBal, firstGoal ->
                         viewModel.completeOnboarding(mainBal, spendBal, saveBal, invBal, firstGoal)
@@ -137,52 +182,8 @@ fun GoalPetApp(viewModel: FinanceViewModel = viewModel()) {
             }
 
             val navController = rememberNavController()
-            val snackbarHostState = remember { SnackbarHostState() }
             val backStackEntry by navController.currentBackStackEntryAsState()
             val currentRoute = backStackEntry?.destination?.route ?: "goals"
-
-            val exportLauncher = rememberLauncherForActivityResult(
-                contract = ActivityResultContracts.CreateDocument("application/json")
-            ) { uri ->
-                if (uri != null) {
-                    scope.launch {
-                        try {
-                            val json = viewModel.exportBackupJson()
-                            withContext(Dispatchers.IO) {
-                                context.contentResolver.openOutputStream(uri)?.use { out ->
-                                    out.write(json.toByteArray(Charsets.UTF_8))
-                                }
-                            }
-                            snackbarHostState.showSnackbar(
-                                if (isVi) "Đã xuất bản sao lưu JSON thành công." else "JSON backup exported successfully."
-                            )
-                        } catch (e: Exception) {
-                            snackbarHostState.showSnackbar(
-                                if (isVi) "Không thể xuất sao lưu: ${e.message}" else "Export failed: ${e.message}"
-                            )
-                        }
-                    }
-                }
-            }
-
-            val importLauncher = rememberLauncherForActivityResult(
-                contract = ActivityResultContracts.OpenDocument()
-            ) { uri ->
-                if (uri != null) {
-                    scope.launch {
-                        try {
-                            val json = withContext(Dispatchers.IO) {
-                                context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
-                            }
-                            if (json != null) viewModel.importBackupJson(json)
-                        } catch (e: Exception) {
-                            snackbarHostState.showSnackbar(
-                                if (isVi) "Không thể đọc tệp sao lưu: ${e.message}" else "Import failed: ${e.message}"
-                            )
-                        }
-                    }
-                }
-            }
 
             val tabs = remember(strings) {
                 listOf(
@@ -319,8 +320,14 @@ fun GoalPetApp(viewModel: FinanceViewModel = viewModel()) {
                                 onVisualStyleChange = viewModel::setVisualStyle,
                                 onSavePinWithRecovery = viewModel::saveNewPinWithRecovery,
                                 onRegenerateRecoveryCode = viewModel::regenerateRecoveryCode,
-                                onExportBackup = { exportLauncher.launch("goalpet-backup.json") },
-                                onImportBackup = { importLauncher.launch(arrayOf("application/json", "*/*")) },
+                                onExportBackup = {
+                                    (context as? MainActivity)?.suppressNextAutoLock = true
+                                    exportLauncher.launch("goalpet-backup.json")
+                                },
+                                onImportBackup = {
+                                    (context as? MainActivity)?.suppressNextAutoLock = true
+                                    importLauncher.launch(arrayOf("application/json", "*/*"))
+                                },
                                 onOpenCategories = { navController.navigate("categories") },
                                 onOpenRecurring = { navController.navigate("recurring") },
                                 onOpenBudgets = { navController.navigate("budgets") }

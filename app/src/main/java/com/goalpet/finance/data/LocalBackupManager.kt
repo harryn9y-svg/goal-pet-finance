@@ -1,10 +1,12 @@
 package com.goalpet.finance.data
 
+import com.goalpet.finance.data.local.BudgetEntity
 import com.goalpet.finance.data.local.CategoryEntity
 import com.goalpet.finance.data.local.GoalEntity
 import com.goalpet.finance.data.local.GoalStatus
 import com.goalpet.finance.data.local.PetMilestoneEntity
 import com.goalpet.finance.data.local.PetSpecies
+import com.goalpet.finance.data.local.RecurringTransactionEntity
 import com.goalpet.finance.data.local.TransactionEntity
 import com.goalpet.finance.data.local.TransactionType
 import com.goalpet.finance.data.local.WalletEntity
@@ -18,13 +20,15 @@ data class BackupPayload(
     val transactions: List<TransactionEntity> = emptyList(),
     val categories: List<CategoryEntity> = emptyList(),
     val milestones: List<PetMilestoneEntity> = emptyList(),
+    val recurringTransactions: List<RecurringTransactionEntity> = emptyList(),
+    val budgets: List<BudgetEntity> = emptyList(),
     val schemaVersion: Int = LocalBackupManager.SCHEMA_VERSION,
     val exportedAt: Long = System.currentTimeMillis()
 )
 
 object LocalBackupManager {
 
-    const val SCHEMA_VERSION = 1
+    const val SCHEMA_VERSION = 2
 
     fun toJson(
         wallets: List<WalletEntity>,
@@ -32,6 +36,8 @@ object LocalBackupManager {
         transactions: List<TransactionEntity>,
         categories: List<CategoryEntity>,
         milestones: List<PetMilestoneEntity>,
+        recurringTransactions: List<RecurringTransactionEntity> = emptyList(),
+        budgets: List<BudgetEntity> = emptyList(),
         exportedAt: Long = System.currentTimeMillis(),
         prettyIndent: Int = 2
     ): String = toJson(
@@ -41,6 +47,8 @@ object LocalBackupManager {
             transactions = transactions,
             categories = categories,
             milestones = milestones,
+            recurringTransactions = recurringTransactions,
+            budgets = budgets,
             schemaVersion = SCHEMA_VERSION,
             exportedAt = exportedAt
         ),
@@ -125,6 +133,36 @@ object LocalBackupManager {
                     })
                 }
             })
+            put("recurringTransactions", JSONArray().apply {
+                payload.recurringTransactions.forEach { r ->
+                    put(JSONObject().apply {
+                        put("id", r.id)
+                        put("type", r.type.name)
+                        put("amount", r.amount)
+                        put("walletId", r.walletId ?: JSONObject.NULL)
+                        put("fromWalletId", r.fromWalletId ?: JSONObject.NULL)
+                        put("toWalletId", r.toWalletId ?: JSONObject.NULL)
+                        put("categoryGroup", r.categoryGroup)
+                        put("categoryDetail", r.categoryDetail)
+                        put("note", r.note)
+                        put("dayOfMonth", r.dayOfMonth)
+                        put("isActive", r.isActive)
+                        put("lastExecutedEpochDay", r.lastExecutedEpochDay ?: JSONObject.NULL)
+                        put("createdAt", r.createdAt)
+                    })
+                }
+            })
+            put("budgets", JSONArray().apply {
+                payload.budgets.forEach { b ->
+                    put(JSONObject().apply {
+                        put("id", b.id)
+                        put("categoryGroup", b.categoryGroup)
+                        put("monthlyLimit", b.monthlyLimit)
+                        put("isActive", b.isActive)
+                        put("createdAt", b.createdAt)
+                    })
+                }
+            })
         }
         return if (prettyIndent > 0) root.toString(prettyIndent) else root.toString()
     }
@@ -203,12 +241,42 @@ object LocalBackupManager {
             )
         }
 
+        val recurringTransactions = root.optJSONArray("recurringTransactions").toList { obj ->
+            RecurringTransactionEntity(
+                id = obj.getString("id"),
+                type = parseEnum(obj.optString("type", ""), TransactionType.EXPENSE),
+                amount = obj.optLong("amount", 0L),
+                walletId = obj.optNullableString("walletId"),
+                fromWalletId = obj.optNullableString("fromWalletId"),
+                toWalletId = obj.optNullableString("toWalletId"),
+                categoryGroup = obj.optString("categoryGroup", ""),
+                categoryDetail = obj.optString("categoryDetail", ""),
+                note = obj.optString("note", ""),
+                dayOfMonth = obj.optInt("dayOfMonth", 1),
+                isActive = obj.optBoolean("isActive", true),
+                lastExecutedEpochDay = obj.optNullableLong("lastExecutedEpochDay"),
+                createdAt = obj.optLong("createdAt", 0L)
+            )
+        }
+
+        val budgets = root.optJSONArray("budgets").toList { obj ->
+            BudgetEntity(
+                id = obj.getString("id"),
+                categoryGroup = obj.optString("categoryGroup", ""),
+                monthlyLimit = obj.optLong("monthlyLimit", 0L),
+                isActive = obj.optBoolean("isActive", true),
+                createdAt = obj.optLong("createdAt", 0L)
+            )
+        }
+
         return BackupPayload(
             wallets = wallets,
             goals = goals,
             transactions = transactions,
             categories = categories,
             milestones = milestones,
+            recurringTransactions = recurringTransactions,
+            budgets = budgets,
             schemaVersion = schemaVersion,
             exportedAt = exportedAt
         )

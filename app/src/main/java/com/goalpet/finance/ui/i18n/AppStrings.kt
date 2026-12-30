@@ -30,7 +30,6 @@ data class AppStrings(
     val emptyGoalsTitle: String,
     val emptyGoalsDesc: String,
     val createFirstGoal: String,
-    val loadDemoData: String,
     val petMaturedLabel: String,
     val pausedPrefix: String,
     val remainingPrefix: String,
@@ -283,7 +282,6 @@ val VietnameseStrings = AppStrings(
     emptyGoalsTitle = "Bắt đầu mục tiêu đầu tiên của bạn",
     emptyGoalsDesc = "Mỗi mục tiêu sẽ có một Ví mục tiêu riêng và một Virtual Pet đồng hành lớn lên cùng khoản tiết kiệm thật của bạn.",
     createFirstGoal = "Tạo mục tiêu đầu tiên",
-    loadDemoData = "Nạp dữ liệu mẫu để trải nghiệm ngay",
     petMaturedLabel = "đã trưởng thành • Kỷ niệm được bảo lưu",
     pausedPrefix = "Đang tạm dừng",
     remainingPrefix = "Còn thiếu",
@@ -392,7 +390,7 @@ val VietnameseStrings = AppStrings(
     dataPrivacyTitle = "Quyền riêng tư & Dữ liệu cục bộ",
     dataPrivacyDesc = "Toàn bộ số dư, mục tiêu và giao dịch được lưu trữ hoàn toàn trên thiết bị của bạn (Local-first) và do bạn tự khai báo. Ứng dụng không kết nối API ngân hàng hay chứng khoán.",
     appInfoTitle = "Thông tin ứng dụng",
-    appVersionLabel = "Phiên bản: GoalPet Finance v0.3.0",
+    appVersionLabel = "Phiên bản: GoalPet Finance v1.0.0",
 
     isEnglish = false,
 
@@ -528,7 +526,6 @@ val EnglishStrings = AppStrings(
     emptyGoalsTitle = "Start your first savings goal",
     emptyGoalsDesc = "Each goal gets its own dedicated Goal Wallet and a Virtual Pet companion that grows with your real recorded savings.",
     createFirstGoal = "Create your first goal",
-    loadDemoData = "Load sample data to try now",
     petMaturedLabel = "fully grown • Milestones preserved",
     pausedPrefix = "Paused",
     remainingPrefix = "Remaining",
@@ -637,7 +634,7 @@ val EnglishStrings = AppStrings(
     dataPrivacyTitle = "Privacy & Local-first Data",
     dataPrivacyDesc = "All balances, goals, and transactions are stored locally on your device and self-reported by you. No bank or brokerage API integration.",
     appInfoTitle = "About App",
-    appVersionLabel = "Version: GoalPet Finance v0.3.0",
+    appVersionLabel = "Version: GoalPet Finance v1.0.0",
 
     isEnglish = true,
 

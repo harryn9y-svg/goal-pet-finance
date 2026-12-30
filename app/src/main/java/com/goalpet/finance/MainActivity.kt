@@ -10,6 +10,7 @@ import com.goalpet.finance.ui.theme.GoalPetFinanceTheme
 class MainActivity : FragmentActivity() {
 
     var onAppBackgrounded: (() -> Unit)? = null
+    var suppressNextAutoLock: Boolean = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -24,7 +25,11 @@ class MainActivity : FragmentActivity() {
     override fun onStop() {
         super.onStop()
         if (!isChangingConfigurations) {
-            onAppBackgrounded?.invoke()
+            if (suppressNextAutoLock) {
+                suppressNextAutoLock = false
+            } else {
+                onAppBackgrounded?.invoke()
+            }
         }
     }
 }

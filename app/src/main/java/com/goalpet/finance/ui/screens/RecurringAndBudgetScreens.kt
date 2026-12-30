@@ -40,7 +40,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -51,10 +50,7 @@ import com.goalpet.finance.data.local.TransactionType
 import com.goalpet.finance.domain.formatMoney
 import com.goalpet.finance.ui.components.VirtualPetAvatar
 import com.goalpet.finance.ui.i18n.LocalAppCurrency
-import com.goalpet.finance.ui.theme.SagePrimary
-import com.goalpet.finance.ui.theme.SagePrimaryContainer
-import com.goalpet.finance.ui.theme.WarmAmberContainer
-import com.goalpet.finance.ui.theme.WarmAmberSecondary
+import com.goalpet.finance.ui.theme.LocalAppExtendedColors
 
 data class RecurringItemUi(
     val id: String,
@@ -197,10 +193,11 @@ fun RecurringTransactionsScreen(
                         TransactionType.EXPENSE -> "-"
                         TransactionType.TRANSFER -> "⇄ "
                     }
+                    val ext = LocalAppExtendedColors.current
                     val amountColor = when (item.type) {
                         TransactionType.INCOME -> MaterialTheme.colorScheme.primary
-                        TransactionType.EXPENSE -> Color(0xFF3B5B76)
-                        TransactionType.TRANSFER -> Color(0xFF5C6BC0)
+                        TransactionType.EXPENSE -> ext.expenseAccent
+                        TransactionType.TRANSFER -> ext.transferAccent
                     }
                     val typeLabel = when (item.type) {
                         TransactionType.INCOME -> if (isVi) "Thu nhập" else "Income"
@@ -240,12 +237,12 @@ fun RecurringTransactionsScreen(
                                     }
                                     Surface(
                                         shape = RoundedCornerShape(8.dp),
-                                        color = SagePrimaryContainer.copy(alpha = 0.65f)
+                                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
                                     ) {
                                         Text(
                                             text = if (isVi) "Ngày ${item.dayOfMonth}" else "Day ${item.dayOfMonth}",
                                             style = MaterialTheme.typography.labelMedium,
-                                            color = SagePrimary,
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
                                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                                         )
                                     }
@@ -501,7 +498,7 @@ fun OptionalBudgetsScreen(
         Card(
             shape = RoundedCornerShape(16.dp),
             colors = CardDefaults.cardColors(
-                containerColor = SagePrimaryContainer.copy(alpha = 0.6f)
+                containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)
             )
         ) {
             Text(
@@ -559,9 +556,10 @@ fun OptionalBudgetsScreen(
                     val isNearOrOver = ratio >= 0.8f
                     val isOver = ratio > 1.0f
 
-                    // Calm Sage / Warm Amber tones — never shaming red
-                    val barColor = if (isNearOrOver) WarmAmberSecondary else SagePrimary
-                    val trackColor = if (isNearOrOver) WarmAmberContainer else SagePrimaryContainer
+                    // Calm theme-aware tones — never shaming red
+                    val barColor = if (isNearOrOver) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary
+                    val trackColor = if (isNearOrOver) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.primaryContainer
+                    val badgeTextColor = if (isNearOrOver) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onPrimaryContainer
 
                     Card(
                         shape = RoundedCornerShape(18.dp),
@@ -593,7 +591,7 @@ fun OptionalBudgetsScreen(
                                         text = "$percent%",
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.SemiBold,
-                                        color = barColor,
+                                        color = badgeTextColor,
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                                     )
                                 }
@@ -650,7 +648,7 @@ fun OptionalBudgetsScreen(
                                         "Slightly above your guide — feel free to adjust it to fit this month."
                                     },
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = WarmAmberSecondary
+                                    color = MaterialTheme.colorScheme.secondary
                                 )
                             }
                         }
@@ -780,12 +778,12 @@ fun ProactiveAwarenessDialog(
                 )
                 Surface(
                     shape = RoundedCornerShape(10.dp),
-                    color = SagePrimaryContainer
+                    color = MaterialTheme.colorScheme.primaryContainer
                 ) {
                     Text(
                         text = if (isVi) "${data.petName} nhắn nhỏ" else "A gentle note from ${data.petName}",
                         style = MaterialTheme.typography.labelMedium,
-                        color = SagePrimary,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                     )
@@ -825,7 +823,7 @@ fun ProactiveAwarenessDialog(
                         colors = CardDefaults.cardColors(
                             containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
                         ),
-                        border = BorderStroke(1.dp, SagePrimary.copy(alpha = 0.35f))
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
                     ) {
                         Column(
                             modifier = Modifier

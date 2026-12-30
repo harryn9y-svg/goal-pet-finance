@@ -18,7 +18,6 @@ import com.goalpet.finance.domain.formatVnd
 import com.goalpet.finance.domain.petStageForPercent
 import kotlinx.coroutines.flow.Flow
 import java.time.LocalDate
-import java.time.ZoneId
 import java.util.UUID
 
 sealed class LedgerResult {
@@ -76,104 +75,6 @@ class FinanceRepository(private val db: AppDatabase) {
         }
     }
 
-    /** Optional 1-tap demo data loader so user can test all flows immediately. */
-    suspend fun seedDemoData(): LedgerResult {
-        ensureSeeded()
-        val hasTx = txDao.countForWallet(AppDatabase.MAIN_WALLET_ID) > 0
-        if (hasTx) return LedgerResult.Error("Dữ liệu đã tồn tại, không ghi đè.")
-
-        val zone = ZoneId.systemDefault()
-        val firstOfCurrentMonth = LocalDate.now().withDayOfMonth(1)
-        fun pastMonthTimestamp(monthsAgo: Long, dayOffset: Long): Long =
-            firstOfCurrentMonth
-                .minusMonths(monthsAgo)
-                .plusDays(dayOffset)
-                .atTime(10, 0)
-                .atZone(zone)
-                .toInstant()
-                .toEpochMilli()
-
-        // Month -3 historical cashflow (total expense: 3,450,000đ)
-        recordIncome(5_000_000L, "Lương", "Lương tháng trước (-3T)", timestamp = pastMonthTimestamp(3, 1))
-        recordTransfer(3_500_000L, AppDatabase.MAIN_WALLET_ID, AppDatabase.SPENDING_WALLET_ID, "Phân bổ chi tiêu (-3T)", timestamp = pastMonthTimestamp(3, 2))
-        recordExpense(1_350_000L, AppDatabase.SPENDING_WALLET_ID, "Ăn uống", "Ăn trưa", true, "Ăn uống tháng -3", timestamp = pastMonthTimestamp(3, 6))
-        recordExpense(1_100_000L, AppDatabase.SPENDING_WALLET_ID, "Nhà ở", "Điện", true, "Điện nước & sinh hoạt", timestamp = pastMonthTimestamp(3, 10))
-        recordExpense(550_000L, AppDatabase.SPENDING_WALLET_ID, "Di chuyển", "Xăng", true, "Xăng xe đi làm", timestamp = pastMonthTimestamp(3, 14))
-        recordExpense(450_000L, AppDatabase.SPENDING_WALLET_ID, "Giải trí", "Xem phim", true, "Xem phim cuối tuần", timestamp = pastMonthTimestamp(3, 18))
-
-        // Month -2 historical cashflow (total expense: 3,950,000đ)
-        recordIncome(4_000_000L, "Lương", "Lương tháng trước (-2T)", timestamp = pastMonthTimestamp(2, 1))
-        recordTransfer(4_000_000L, AppDatabase.MAIN_WALLET_ID, AppDatabase.SPENDING_WALLET_ID, "Phân bổ chi tiêu (-2T)", timestamp = pastMonthTimestamp(2, 2))
-        recordExpense(1_450_000L, AppDatabase.SPENDING_WALLET_ID, "Ăn uống", "Ăn tối", true, "Ăn uống tháng -2", timestamp = pastMonthTimestamp(2, 5))
-        recordExpense(1_150_000L, AppDatabase.SPENDING_WALLET_ID, "Nhà ở", "Điện", true, "Hóa đơn nhà ở", timestamp = pastMonthTimestamp(2, 11))
-        recordExpense(850_000L, AppDatabase.SPENDING_WALLET_ID, "Mua sắm", "Quần áo", true, "Mua áo khoác", timestamp = pastMonthTimestamp(2, 15))
-        recordExpense(500_000L, AppDatabase.SPENDING_WALLET_ID, "Di chuyển", "Taxi", true, "Di chuyển trong tháng", timestamp = pastMonthTimestamp(2, 20))
-
-        // Month -1 historical cashflow (total expense: 3,700,000đ)
-        recordIncome(4_000_000L, "Lương", "Lương tháng trước (-1T)", timestamp = pastMonthTimestamp(1, 1))
-        recordTransfer(3_600_000L, AppDatabase.MAIN_WALLET_ID, AppDatabase.SPENDING_WALLET_ID, "Phân bổ chi tiêu (-1T)", timestamp = pastMonthTimestamp(1, 2))
-        recordExpense(1_500_000L, AppDatabase.SPENDING_WALLET_ID, "Ăn uống", "Cà phê", true, "Ăn uống tháng -1", timestamp = pastMonthTimestamp(1, 7))
-        recordExpense(1_100_000L, AppDatabase.SPENDING_WALLET_ID, "Nhà ở", "Internet", true, "Điện nước & Internet", timestamp = pastMonthTimestamp(1, 12))
-        recordExpense(600_000L, AppDatabase.SPENDING_WALLET_ID, "Di chuyển", "Xăng", true, "Xăng & gửi xe", timestamp = pastMonthTimestamp(1, 16))
-        recordExpense(500_000L, AppDatabase.SPENDING_WALLET_ID, "Giáo dục", "Sách", true, "Sách tài chính cá nhân", timestamp = pastMonthTimestamp(1, 21))
-
-        // Current month cashflow (total expense: 3,150,000đ vs 3,700,000đ 3-mo avg -> -15%)
-        recordIncome(25_000_000L, "Lương", "Lương tháng hiện tại (dữ liệu mẫu)")
-        recordTransfer(6_000_000L, AppDatabase.MAIN_WALLET_ID, AppDatabase.SPENDING_WALLET_ID, "Phân bổ ví Tiêu dùng")
-        recordTransfer(3_000_000L, AppDatabase.MAIN_WALLET_ID, AppDatabase.INVESTMENT_WALLET_ID, "Phân bổ ví Đầu tư")
-
-        recordExpense(35_000L, AppDatabase.SPENDING_WALLET_ID, "Ăn uống", "Ăn sáng", true, "Phở bò sáng")
-        recordExpense(45_000L, AppDatabase.SPENDING_WALLET_ID, "Ăn uống", "Cà phê", true, "Cà phê sữa đá")
-        recordExpense(1_050_000L, AppDatabase.SPENDING_WALLET_ID, "Ăn uống", "Ăn trưa", true, "Cơm trưa văn phòng")
-        recordExpense(1_100_000L, AppDatabase.SPENDING_WALLET_ID, "Nhà ở", "Điện", true, "Điện nước tháng này")
-        recordExpense(500_000L, AppDatabase.SPENDING_WALLET_ID, "Di chuyển", "Xăng", true, "Đổ xăng & gửi xe")
-        recordExpense(420_000L, AppDatabase.SPENDING_WALLET_ID, "Sức khỏe", "Thuốc", false, "Mua thuốc cảm ngoài dự kiến")
-
-        val today = LocalDate.now().toEpochDay()
-        createGoal(
-            name = "Mua MacBook Pro",
-            reason = "Nâng cấp máy làm việc mượt hơn và nhận thêm dự án.",
-            icon = "💻",
-            targetAmount = 20_000_000L,
-            deadlineEpochDay = today + 210,
-            petSpecies = PetSpecies.MOCHI,
-            petName = "Mochi"
-        )
-        createGoal(
-            name = "Du lịch Nhật Bản",
-            reason = "Chuyến đi mùa hoa anh đào tự thưởng cho bản thân.",
-            icon = "✈️",
-            targetAmount = 16_000_000L,
-            deadlineEpochDay = today + 270,
-            petSpecies = PetSpecies.KITSUNE,
-            petName = "Kitsune"
-        )
-
-        // Deposit into first two goals to showcase active Pet evolutions (50% & 25%)
-        val goals = db.withTransaction {
-            listOfNotNull(
-                walletDao.getById(AppDatabase.MAIN_WALLET_ID)
-            )
-        }
-        if (goals.isNotEmpty()) {
-            // Find goal wallets created above
-            val allWallets = db.query("SELECT id, name FROM wallets WHERE type = 'GOAL'", null)
-            val goalWalletIds = mutableListOf<Pair<String, String>>()
-            allWallets.use { c ->
-                while (c.moveToNext()) {
-                    goalWalletIds.add(c.getString(0) to c.getString(1))
-                }
-            }
-            goalWalletIds.find { it.second.contains("MacBook") }?.let { (wid, _) ->
-                recordTransfer(10_000_000L, AppDatabase.MAIN_WALLET_ID, wid, "Nạp mục tiêu MacBook (50%)")
-            }
-            goalWalletIds.find { it.second.contains("Nhật Bản") }?.let { (wid, _) ->
-                recordTransfer(4_000_000L, AppDatabase.MAIN_WALLET_ID, wid, "Nạp mục tiêu Nhật Bản (25%)")
-            }
-        }
-        return LedgerResult.Success("Đã nạp dữ liệu mẫu để trải nghiệm!")
-    }
-
     suspend fun recordIncome(
         amount: Long,
         categoryDetail: String,
@@ -215,6 +116,9 @@ class FinanceRepository(private val db: AppDatabase) {
         return db.withTransaction {
             val wallet = walletDao.getById(walletId)
                 ?: return@withTransaction LedgerResult.Error("Không tìm thấy ví chi tiêu.")
+            if (wallet.isArchived) {
+                return@withTransaction LedgerResult.Error("Không thể chi tiêu từ ví đã lưu trữ.")
+            }
             if (wallet.type == WalletType.GOAL) {
                 return@withTransaction LedgerResult.Error("Không thể chi tiêu trực tiếp từ Ví mục tiêu. Hãy rút về Ví chính trước.")
             }
@@ -498,6 +402,9 @@ class FinanceRepository(private val db: AppDatabase) {
             if (w.type == WalletType.MAIN || w.type == WalletType.SPENDING) {
                 return@withTransaction LedgerResult.Error("Không thể lưu trữ ví hệ thống cốt lõi.")
             }
+            if (w.type == WalletType.GOAL) {
+                return@withTransaction LedgerResult.Error("Không thể lưu trữ trực tiếp Ví mục tiêu. Hãy lưu trữ Mục tiêu tương ứng trong mục Mục tiêu.")
+            }
             if (w.balance > 0L) {
                 return@withTransaction LedgerResult.Error("Hãy chuyển toàn bộ số dư về Ví chính trước khi lưu trữ.")
             }
@@ -749,9 +656,11 @@ class FinanceRepository(private val db: AppDatabase) {
             )
             walletDao.updateName(goal.walletId, "Ví mục tiêu: $cleanName")
 
-            val goalWallet = walletDao.getById(goal.walletId)
-            if (goalWallet != null) {
-                syncGoalMilestonesAfterDeposit(goal.walletId, goalWallet.balance)
+            if (goal.status != GoalStatus.ARCHIVED) {
+                val goalWallet = walletDao.getById(goal.walletId)
+                if (goalWallet != null) {
+                    syncGoalMilestonesAfterDeposit(goal.walletId, goalWallet.balance)
+                }
             }
 
             LedgerResult.Success("Đã cập nhật mục tiêu \"$cleanName\".")
@@ -792,6 +701,17 @@ class FinanceRepository(private val db: AppDatabase) {
             val w = walletDao.getById(walletId)
                 ?: return@withTransaction LedgerResult.Error("Không tìm thấy ví.")
             walletDao.setArchived(w.id, false)
+            if (w.type == WalletType.GOAL) {
+                val linkedGoal = goalDao.getByWalletId(w.id)
+                if (linkedGoal != null) {
+                    val restoredStatus = if (linkedGoal.completedAt != null) {
+                        GoalStatus.COMPLETED
+                    } else {
+                        GoalStatus.ACTIVE
+                    }
+                    goalDao.updateStatus(linkedGoal.id, restoredStatus)
+                }
+            }
             LedgerResult.Success("Đã khôi phục ví \"${w.name}\".")
         }
     }
@@ -1004,8 +924,22 @@ class FinanceRepository(private val db: AppDatabase) {
         if (snapshot.wallets.none { it.id == AppDatabase.MAIN_WALLET_ID && it.type == WalletType.MAIN }) {
             return LedgerResult.Error("Bản sao lưu không hợp lệ: thiếu Ví chính (Main Wallet).")
         }
+        if (snapshot.wallets.none { it.id == AppDatabase.SPENDING_WALLET_ID && it.type == WalletType.SPENDING }) {
+            return LedgerResult.Error("Bản sao lưu không hợp lệ: thiếu Ví tiêu dùng (Spending Wallet).")
+        }
         if (snapshot.wallets.any { it.balance < 0L }) {
             return LedgerResult.Error("Bản sao lưu không hợp lệ: phát hiện ví có số dư âm.")
+        }
+        val walletIds = snapshot.wallets.map { it.id }.toSet()
+        if (snapshot.goals.any { it.walletId !in walletIds }) {
+            return LedgerResult.Error("Bản sao lưu không hợp lệ: có mục tiêu liên kết tới ví không tồn tại.")
+        }
+        if (snapshot.goals.map { it.walletId }.distinct().size != snapshot.goals.size) {
+            return LedgerResult.Error("Bản sao lưu không hợp lệ: phát hiện nhiều mục tiêu dùng chung một ví.")
+        }
+        val goalIds = snapshot.goals.map { it.id }.toSet()
+        if (snapshot.milestones.any { it.goalId !in goalIds }) {
+            return LedgerResult.Error("Bản sao lưu không hợp lệ: có cột mốc liên kết tới mục tiêu không tồn tại.")
         }
 
         return db.withTransaction {

@@ -7,10 +7,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -89,12 +86,11 @@ fun OnboardingScreen(
     var investmentBalInput by remember { mutableStateOf("") }
 
     // Step 3: First goal + Pet (optional)
+    val defaultPetName = if (s.isEnglish) "Peanut" else "Hạt Dẻ"
     var goalName by remember { mutableStateOf("") }
     var targetAmountInput by remember { mutableStateOf("") }
     var monthsInput by remember { mutableStateOf("6") }
-    var selectedSpecies by remember { mutableStateOf(PetSpecies.MOCHI) }
-    var petName by remember { mutableStateOf(PetSpecies.MOCHI.defaultName) }
-    var petNameCustomized by remember { mutableStateOf(false) }
+    var petName by remember { mutableStateOf(defaultPetName) }
 
     Surface(
         modifier = Modifier.fillMaxSize(),
@@ -187,18 +183,8 @@ fun OnboardingScreen(
                         onTargetAmountChange = { targetAmountInput = digitsOnly(it) },
                         monthsInput = monthsInput,
                         onMonthsChange = { monthsInput = digitsOnly(it).take(3) },
-                        selectedSpecies = selectedSpecies,
-                        onSpeciesSelect = { species ->
-                            selectedSpecies = species
-                            if (!petNameCustomized) {
-                                petName = species.defaultName
-                            }
-                        },
                         petName = petName,
-                        onPetNameChange = {
-                            petName = it
-                            petNameCustomized = it.isNotBlank()
-                        }
+                        onPetNameChange = { petName = it }
                     )
                 }
             }
@@ -236,14 +222,14 @@ fun OnboardingScreen(
                             val trimmedName = goalName.trim()
                             val parsedTarget = targetAmountInput.toLongOrNull()?.coerceAtLeast(0L) ?: 0L
                             val parsedMonths = (monthsInput.toIntOrNull() ?: 6).coerceIn(1, 120)
-                            val effectivePetName = petName.trim().ifEmpty { selectedSpecies.defaultName }
+                            val effectivePetName = petName.trim().ifEmpty { defaultPetName }
 
                             val draft = if (trimmedName.isNotEmpty() && parsedTarget > 0L) {
                                 OnboardingGoalDraft(
                                     name = trimmedName,
                                     targetAmount = parsedTarget,
                                     months = parsedMonths,
-                                    petSpecies = selectedSpecies,
+                                    petSpecies = PetSpecies.MOCHI,
                                     petName = effectivePetName
                                 )
                             } else {
@@ -490,11 +476,10 @@ private fun OnboardingFirstGoalStep(
     onTargetAmountChange: (String) -> Unit,
     monthsInput: String,
     onMonthsChange: (String) -> Unit,
-    selectedSpecies: PetSpecies,
-    onSpeciesSelect: (PetSpecies) -> Unit,
     petName: String,
     onPetNameChange: (String) -> Unit
 ) {
+    val defaultPetName = if (s.isEnglish) "Peanut" else "Hạt Dẻ"
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -520,93 +505,35 @@ private fun OnboardingFirstGoalStep(
                 containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
             )
         ) {
-            Row(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    .padding(16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 VirtualPetAvatar(
-                    species = selectedSpecies,
                     stage = 2,
-                    size = 76.dp,
+                    size = 104.dp,
                     interactive = true
                 )
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = petName.trim().ifEmpty { defaultPetName },
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = if (s.isEnglish) "Your Hamster Companion" else "Bé Hamster đồng hành cùng mục tiêu",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                val parsedTarget = targetAmountInput.toLongOrNull() ?: 0L
+                if (parsedTarget > 0L) {
                     Text(
-                        text = petName.trim().ifEmpty { selectedSpecies.defaultName },
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface
+                        text = "${s.targetLabel}: ${formatMoney(parsedTarget, currency)}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary
                     )
-                    Text(
-                        text = speciesLabelFor(selectedSpecies, s),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    val parsedTarget = targetAmountInput.toLongOrNull() ?: 0L
-                    if (parsedTarget > 0L) {
-                        Text(
-                            text = "${s.targetLabel}: ${formatMoney(parsedTarget, currency)}",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    }
-                }
-            }
-        }
-
-        // Species selector row
-        Text(
-            text = s.onboardingPickSpeciesLabel,
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurface
-        )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            PetSpecies.entries.forEach { species ->
-                val isSelected = species == selectedSpecies
-                Surface(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(14.dp))
-                        .clickable { onSpeciesSelect(species) }
-                        .border(
-                            border = BorderStroke(
-                                width = if (isSelected) 2.dp else 1.dp,
-                                color = if (isSelected) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.outlineVariant
-                            ),
-                            shape = RoundedCornerShape(14.dp)
-                        ),
-                    color = if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
-                    else MaterialTheme.colorScheme.surface,
-                    shape = RoundedCornerShape(14.dp)
-                ) {
-                    Column(
-                        modifier = Modifier.padding(vertical = 10.dp, horizontal = 6.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        VirtualPetAvatar(
-                            species = species,
-                            stage = 2,
-                            size = 44.dp
-                        )
-                        Text(
-                            text = species.displayName,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = speciesLabelFor(species, s),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1
-                        )
-                    }
                 }
             }
         }
@@ -663,12 +590,6 @@ private fun OnboardingFirstGoalStep(
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
-}
-
-private fun speciesLabelFor(species: PetSpecies, s: AppStrings): String = when (species) {
-    PetSpecies.MOCHI -> s.onboardingSpeciesMochiLabel
-    PetSpecies.KITSUNE -> s.onboardingSpeciesKitsuneLabel
-    PetSpecies.POKO -> s.onboardingSpeciesPokoLabel
 }
 
 private fun digitsOnly(input: String): String = input.filter { it.isDigit() }

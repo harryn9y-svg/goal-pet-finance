@@ -1,6 +1,7 @@
 package com.goalpet.finance.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,7 +35,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -44,6 +45,7 @@ import com.goalpet.finance.data.local.WalletEntity
 import com.goalpet.finance.data.local.WalletType
 import com.goalpet.finance.domain.formatMoney
 import com.goalpet.finance.ui.i18n.LocalAppCurrency
+import com.goalpet.finance.ui.theme.LocalAppExtendedColors
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -101,13 +103,15 @@ fun WalletDetailScreen(
         }
 
         // Balance & wallet metadata card
-        Card(
+        val ext = LocalAppExtendedColors.current
+        Surface(
             shape = RoundedCornerShape(20.dp),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF14211D))
+            border = BorderStroke(ext.cardBorderWidth, ext.cardBorderColor)
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .background(Brush.linearGradient(listOf(ext.heroStart, ext.heroEnd)))
                     .padding(18.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
@@ -122,24 +126,24 @@ fun WalletDetailScreen(
                     ) {
                         Surface(
                             shape = RoundedCornerShape(8.dp),
-                            color = Color.White.copy(alpha = 0.14f)
+                            color = ext.heroOnContent.copy(alpha = 0.14f)
                         ) {
                             Text(
                                 text = walletTypeLabel(wallet.type, isVi),
                                 style = MaterialTheme.typography.labelMedium,
-                                color = Color.White,
+                                color = ext.heroOnContent,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                             )
                         }
                         if (wallet.isArchived) {
                             Surface(
                                 shape = RoundedCornerShape(8.dp),
-                                color = Color(0xFFFFF0D4).copy(alpha = 0.22f)
+                                color = ext.heroOnContent.copy(alpha = 0.22f)
                             ) {
                                 Text(
                                     text = if (isVi) "Đã lưu trữ" else "Archived",
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = Color(0xFFFFE4B5),
+                                    color = ext.heroOnContent,
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                                 )
                             }
@@ -156,7 +160,7 @@ fun WalletDetailScreen(
                         Text(
                             text = if (isVi) "✎ Đổi tên" else "✎ Rename",
                             style = MaterialTheme.typography.labelLarge,
-                            color = Color(0xFF9DE6C8)
+                            color = ext.heroOnContent
                         )
                     }
                 }
@@ -165,13 +169,13 @@ fun WalletDetailScreen(
                     Text(
                         text = if (isVi) "Số dư hiện tại" else "Current balance",
                         style = MaterialTheme.typography.labelMedium,
-                        color = Color.White.copy(alpha = 0.72f)
+                        color = ext.heroOnContent.copy(alpha = 0.72f)
                     )
                     Text(
                         text = formatMoney(wallet.balance, currency),
                         style = MaterialTheme.typography.headlineMedium,
                         fontWeight = FontWeight.Bold,
-                        color = Color.White
+                        color = ext.heroOnContent
                     )
                 }
 
@@ -431,10 +435,11 @@ private fun WalletTransactionRow(
         }
     }
 
+    val ext = LocalAppExtendedColors.current
     val amountColor = when (tx.type) {
         TransactionType.INCOME -> MaterialTheme.colorScheme.primary
-        TransactionType.EXPENSE -> Color(0xFF3B5B76)
-        TransactionType.TRANSFER -> if (isIncomingTransfer) MaterialTheme.colorScheme.primary else Color(0xFF5C6BC0)
+        TransactionType.EXPENSE -> ext.expenseAccent
+        TransactionType.TRANSFER -> if (isIncomingTransfer) MaterialTheme.colorScheme.primary else ext.transferAccent
     }
 
     Card(

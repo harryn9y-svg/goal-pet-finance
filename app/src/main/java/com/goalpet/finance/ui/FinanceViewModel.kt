@@ -280,7 +280,9 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
             goals = snap.goals,
             transactions = snap.transactions,
             categories = snap.categories,
-            milestones = snap.milestones
+            milestones = snap.milestones,
+            recurringTransactions = snap.recurringTransactions,
+            budgets = snap.budgets
         )
     }
 
@@ -293,7 +295,9 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
                     goals = payload.goals,
                     transactions = payload.transactions,
                     categories = payload.categories,
-                    milestones = payload.milestones
+                    milestones = payload.milestones,
+                    recurringTransactions = payload.recurringTransactions,
+                    budgets = payload.budgets
                 )
             )
             handle(result)
@@ -320,10 +324,6 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
     }
 
     // --- Transactions ---
-    fun seedDemoData() = viewModelScope.launch {
-        handle(repo.seedDemoData())
-    }
-
     fun recordIncome(
         amount: Long,
         detail: String,
@@ -344,16 +344,17 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
         timestamp: Long = System.currentTimeMillis(),
         onSuccess: () -> Unit = {}
     ) = viewModelScope.launch {
+        val balanceBefore = wallets.value.find { it.id == walletId }?.balance ?: 0L
         val result = repo.recordExpense(amount, walletId, group, detail, isPlanned, note, timestamp)
         handle(result) {
             onSuccess()
             // Phase 2: Proactive Financial Awareness on significant Unexpected expenses
             if (!isPlanned) {
                 val activeGoals = goals.value.filter { it.status == GoalStatus.ACTIVE }
-                val spendingAfter = (wallets.value.find { it.id == walletId }?.balance ?: 0L) - amount
+                val spendingAfter = (balanceBefore - amount).coerceAtLeast(0L)
                 val insight = evaluateUnexpectedExpenseImpact(
                     expenseAmount = amount,
-                    spendingBalanceAfter = spendingAfter.coerceAtLeast(0L),
+                    spendingBalanceAfter = spendingAfter,
                     activeGoals = activeGoals
                 )
                 if (insight != null) {
