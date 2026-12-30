@@ -1,8 +1,10 @@
 package com.goalpet.finance.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -23,6 +25,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -50,9 +53,11 @@ import com.goalpet.finance.data.local.TransactionEntity
 import com.goalpet.finance.data.local.TransactionType
 import com.goalpet.finance.data.local.WalletEntity
 import com.goalpet.finance.data.local.WalletType
-import com.goalpet.finance.domain.formatVnd
+import com.goalpet.finance.domain.formatMoney
 import com.goalpet.finance.domain.parseQuickTransaction
 import com.goalpet.finance.ui.FinanceViewModel
+import com.goalpet.finance.ui.i18n.LocalAppCurrency
+import com.goalpet.finance.ui.i18n.LocalAppStrings
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -64,6 +69,8 @@ fun WalletsScreen(
     viewModel: FinanceViewModel,
     onGoalWalletClick: (String) -> Unit
 ) {
+    val s = LocalAppStrings.current
+    val currency = LocalAppCurrency.current
     val wallets by viewModel.wallets.collectAsState()
     val goals by viewModel.goals.collectAsState()
     val totalAssets by viewModel.totalAssets.collectAsState()
@@ -90,9 +97,9 @@ fun WalletsScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Hệ thống ví", style = MaterialTheme.typography.headlineMedium)
+                Text(s.walletsTitle, style = MaterialTheme.typography.headlineMedium)
                 OutlinedButton(onClick = { showCreateWallet = true }, shape = RoundedCornerShape(12.dp)) {
-                    Text("+ Thêm ví")
+                    Text(s.addWalletBtn)
                 }
             }
         }
@@ -109,18 +116,18 @@ fun WalletsScreen(
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Text(
-                        text = "Tổng tài sản đã ghi nhận (gồm tất cả ví)",
+                        text = s.totalAssetsTitle,
                         style = MaterialTheme.typography.labelMedium,
                         color = Color.White.copy(alpha = 0.78f)
                     )
                     Text(
-                        text = formatVnd(totalAssets),
+                        text = formatMoney(totalAssets, currency),
                         style = MaterialTheme.typography.headlineMedium,
                         fontWeight = FontWeight.Bold,
                         color = Color.White
                     )
                     Text(
-                        text = "Dữ liệu tự khai báo cục bộ trên thiết bị • Không đồng bộ ngân hàng",
+                        text = s.localDataDisclaimer,
                         style = MaterialTheme.typography.labelMedium,
                         color = Color.White.copy(alpha = 0.65f)
                     )
@@ -129,32 +136,32 @@ fun WalletsScreen(
         }
 
         mainWallet?.let { mw ->
-            item { Text("Ví trung tâm (Hub)", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            item { Text(s.mainHubSection, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             item(key = mw.id) {
                 WalletRowCard(
                     wallet = mw,
-                    subtitle = "Nhận mọi thu nhập & điều phối ví nhỏ",
+                    subtitle = s.mainHubSubtitle,
                     onClick = { selectedWallet = mw }
                 )
             }
         }
 
-        item { Text("Ví nhỏ & Ví tùy chỉnh", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        item { Text(s.subWalletsSection, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         items(subWallets, key = { it.id }) { w ->
             WalletRowCard(
                 wallet = w,
-                subtitle = "Chỉ chuyển tiền qua lại với Ví chính",
+                subtitle = s.subWalletSubtitle,
                 onClick = { selectedWallet = w }
             )
         }
 
         if (goalWallets.isNotEmpty()) {
-            item { Text("Goal Wallets (${goalWallets.size})", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            item { Text("${s.goalWalletsSection} (${goalWallets.size})", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             items(goalWallets, key = { it.id }) { gw ->
                 val goal = goals.find { it.walletId == gw.id }
                 WalletRowCard(
                     wallet = gw,
-                    subtitle = "Ví riêng của mục tiêu • Đã tính trong Tổng tài sản",
+                    subtitle = s.goalWalletSubtitle,
                     onClick = {
                         if (goal != null) onGoalWalletClick(goal.id) else selectedWallet = gw
                     }
@@ -168,12 +175,12 @@ fun WalletsScreen(
     if (showCreateWallet) {
         AlertDialog(
             onDismissRequest = { showCreateWallet = false },
-            title = { Text("Tạo ví tùy chỉnh") },
+            title = { Text(s.createCustomWalletTitle) },
             text = {
                 OutlinedTextField(
                     value = newWalletName,
                     onValueChange = { newWalletName = it },
-                    label = { Text("Tên ví (VD: Quỹ học tập)") },
+                    label = { Text(s.walletNameLabel) },
                     singleLine = true
                 )
             },
@@ -183,9 +190,9 @@ fun WalletsScreen(
                         newWalletName = ""
                         showCreateWallet = false
                     }
-                }) { Text("Tạo ví") }
+                }) { Text(s.createWalletAction) }
             },
-            dismissButton = { TextButton(onClick = { showCreateWallet = false }) { Text("Hủy") } }
+            dismissButton = { TextButton(onClick = { showCreateWallet = false }) { Text(s.cancel) } }
         )
     }
 
@@ -195,11 +202,11 @@ fun WalletsScreen(
             title = { Text("${w.icon} ${w.name}") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Số dư hiện tại: ${formatVnd(w.balance)}", style = MaterialTheme.typography.titleMedium)
-                    Text("Loại ví: ${w.type.name}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("${s.currentBalanceLabel}: ${formatMoney(w.balance, currency)}", style = MaterialTheme.typography.titleMedium)
+                    Text("${s.walletTypeLabel}: ${w.type.name}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (w.type != WalletType.MAIN && w.type != WalletType.SPENDING) {
                         Text(
-                            "Ví đã có giao dịch chỉ được Lưu trữ (Archive), không xóa cứng để giữ nguyên lịch sử.",
+                            s.archiveWalletNote,
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -210,16 +217,17 @@ fun WalletsScreen(
                 if (w.type != WalletType.MAIN && w.type != WalletType.SPENDING) {
                     OutlinedButton(onClick = {
                         viewModel.archiveWallet(w.id) { selectedWallet = null }
-                    }) { Text("Lưu trữ ví") }
+                    }) { Text(s.archiveWalletBtn) }
                 }
             },
-            dismissButton = { TextButton(onClick = { selectedWallet = null }) { Text("Đóng") } }
+            dismissButton = { TextButton(onClick = { selectedWallet = null }) { Text(s.close) } }
         )
     }
 }
 
 @Composable
 private fun WalletRowCard(wallet: WalletEntity, subtitle: String, onClick: () -> Unit) {
+    val currency = LocalAppCurrency.current
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -238,7 +246,7 @@ private fun WalletRowCard(wallet: WalletEntity, subtitle: String, onClick: () ->
                 Text(subtitle, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Text(
-                text = formatVnd(wallet.balance),
+                text = formatMoney(wallet.balance, currency),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 color = if (wallet.type == WalletType.GOAL) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
@@ -247,8 +255,14 @@ private fun WalletRowCard(wallet: WalletEntity, subtitle: String, onClick: () ->
     }
 }
 
+/**
+ * Transactions screen with fixed top header (search, filters, summary)
+ * and a dedicated framed scrollable section for the transaction list.
+ */
 @Composable
 fun TransactionsScreen(viewModel: FinanceViewModel) {
+    val s = LocalAppStrings.current
+    val currency = LocalAppCurrency.current
     val transactions by viewModel.transactions.collectAsState()
     val wallets by viewModel.wallets.collectAsState()
     val walletNames = remember(wallets) { wallets.associate { it.id to it.name } }
@@ -277,102 +291,133 @@ fun TransactionsScreen(viewModel: FinanceViewModel) {
     val totalIncome = remember(transactions) { transactions.filter { it.type == TransactionType.INCOME }.sumOf { it.amount } }
     val totalExpense = remember(transactions) { transactions.filter { it.type == TransactionType.EXPENSE }.sumOf { it.amount } }
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        item { Text("Lịch sử giao dịch", style = MaterialTheme.typography.headlineMedium) }
+        // Fixed Header
+        Text(s.transactionsTitle, style = MaterialTheme.typography.headlineMedium)
 
-        item {
-            OutlinedTextField(
-                value = searchQuery,
-                onValueChange = { searchQuery = it },
-                placeholder = { Text("Tìm danh mục, ghi chú...") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp)
-            )
-        }
+        OutlinedTextField(
+            value = searchQuery,
+            onValueChange = { searchQuery = it },
+            placeholder = { Text(s.searchPlaceholder) },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(14.dp)
+        )
 
-        item {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                listOf(
-                    "ALL" to "Tất cả",
-                    "EXPENSE" to "Chi tiêu",
-                    "INCOME" to "Thu nhập",
-                    "TRANSFER" to "Chuyển ví",
-                    "UNEXPECTED" to "Ngoài dự kiến"
-                ).forEach { (key, label) ->
-                    FilterChip(
-                        selected = filter == key,
-                        onClick = { filter = key },
-                        label = { Text(label) }
-                    )
-                }
-            }
-        }
-
-        item {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                Card(modifier = Modifier.weight(1f), shape = RoundedCornerShape(14.dp)) {
-                    Column(Modifier.padding(12.dp)) {
-                        Text("Tổng Thu", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text("+${formatVnd(totalIncome)}", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
-                    }
-                }
-                Card(modifier = Modifier.weight(1f), shape = RoundedCornerShape(14.dp)) {
-                    Column(Modifier.padding(12.dp)) {
-                        Text("Tổng Chi (trừ Transfer)", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text("-${formatVnd(totalExpense)}", style = MaterialTheme.typography.titleMedium, color = Color(0xFF3B5B76))
-                    }
-                }
-            }
-        }
-
-        if (filtered.isEmpty()) {
-            item {
-                Card(shape = RoundedCornerShape(16.dp)) {
-                    Text(
-                        text = "Chưa có giao dịch nào khớp bộ lọc. Chạm nút (+) bên dưới để ghi nhận nhanh!",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(20.dp)
-                    )
-                }
-            }
-        } else {
-            items(filtered, key = { it.id }) { tx ->
-                TransactionRowItem(
-                    tx = tx,
-                    walletNames = walletNames,
-                    onClick = { txToDelete = tx }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            listOf(
+                "ALL" to s.filterAll,
+                "EXPENSE" to s.filterExpense,
+                "INCOME" to s.filterIncome,
+                "TRANSFER" to s.filterTransfer,
+                "UNEXPECTED" to s.filterUnexpected
+            ).forEach { (key, label) ->
+                FilterChip(
+                    selected = filter == key,
+                    onClick = { filter = key },
+                    label = { Text(label) }
                 )
             }
         }
 
-        item { Spacer(Modifier.height(72.dp)) }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+            Card(modifier = Modifier.weight(1f), shape = RoundedCornerShape(14.dp)) {
+                Column(Modifier.padding(12.dp)) {
+                    Text(s.totalIncomeLabel, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("+${formatMoney(totalIncome, currency)}", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+                }
+            }
+            Card(modifier = Modifier.weight(1f), shape = RoundedCornerShape(14.dp)) {
+                Column(Modifier.padding(12.dp)) {
+                    Text(s.totalExpenseLabel, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("-${formatMoney(totalExpense, currency)}", style = MaterialTheme.typography.titleMedium, color = Color(0xFF3B5B76))
+                }
+            }
+        }
+
+        // Framed Scrollable Transaction List Section (inner scroll only, does not scroll the whole screen)
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f),
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        ) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = s.transactionsSectionTitle,
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                    Text(
+                        text = "${filtered.size}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+
+                if (filtered.isEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(20.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = s.emptyTransactions,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 10.dp, bottom = 76.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(filtered, key = { it.id }) { tx ->
+                            TransactionRowItem(
+                                tx = tx,
+                                walletNames = walletNames,
+                                onClick = { txToDelete = tx }
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 
     txToDelete?.let { tx ->
         AlertDialog(
             onDismissRequest = { txToDelete = null },
-            title = { Text("Xóa giao dịch này?") },
-            text = {
-                Text("Hệ thống sẽ tự động hoàn tác số dư ví liên quan (chặn xóa nếu làm âm số dư ví).")
-            },
+            title = { Text(s.deleteTxTitle) },
+            text = { Text(s.deleteTxMessage) },
             confirmButton = {
                 Button(onClick = {
                     viewModel.deleteTransaction(tx.id)
                     txToDelete = null
-                }) { Text("Xóa giao dịch") }
+                }) { Text(s.deleteTxConfirm) }
             },
-            dismissButton = { TextButton(onClick = { txToDelete = null }) { Text("Đóng") } }
+            dismissButton = { TextButton(onClick = { txToDelete = null }) { Text(s.close) } }
         )
     }
 }
@@ -383,12 +428,15 @@ private fun TransactionRowItem(
     walletNames: Map<String, String>,
     onClick: () -> Unit
 ) {
+    val s = LocalAppStrings.current
+    val currency = LocalAppCurrency.current
     val dateStr = Instant.ofEpochMilli(tx.timestamp).atZone(ZoneId.systemDefault()).toLocalDate().format(txDateFmt)
     Card(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(14.dp)
+        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f))
     ) {
         Row(
             modifier = Modifier
@@ -407,7 +455,7 @@ private fun TransactionRowItem(
                     if (tx.type == TransactionType.EXPENSE && !tx.isPlanned) {
                         Surface(shape = RoundedCornerShape(6.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
                             Text(
-                                "Ngoài dự kiến",
+                                s.unexpectedBadge,
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.secondary,
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
@@ -427,9 +475,9 @@ private fun TransactionRowItem(
                 Text(subtitle, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             val amountStr = when (tx.type) {
-                TransactionType.INCOME -> "+${formatVnd(tx.amount)}"
-                TransactionType.EXPENSE -> "-${formatVnd(tx.amount)}"
-                TransactionType.TRANSFER -> "⇄ ${formatVnd(tx.amount)}"
+                TransactionType.INCOME -> "+${formatMoney(tx.amount, currency)}"
+                TransactionType.EXPENSE -> "-${formatMoney(tx.amount, currency)}"
+                TransactionType.TRANSFER -> "⇄ ${formatMoney(tx.amount, currency)}"
             }
             val amountColor = when (tx.type) {
                 TransactionType.INCOME -> MaterialTheme.colorScheme.primary
@@ -443,6 +491,8 @@ private fun TransactionRowItem(
 
 @Composable
 fun InsightsScreen(viewModel: FinanceViewModel) {
+    val s = LocalAppStrings.current
+    val currency = LocalAppCurrency.current
     val transactions by viewModel.transactions.collectAsState()
     val goals by viewModel.goals.collectAsState()
 
@@ -463,19 +513,19 @@ fun InsightsScreen(viewModel: FinanceViewModel) {
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        item { Text("Phân tích & Dự báo", style = MaterialTheme.typography.headlineMedium) }
+        item { Text(s.insightsTitle, style = MaterialTheme.typography.headlineMedium) }
 
         item {
             Card(shape = RoundedCornerShape(18.dp)) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Dòng tiền đã ghi nhận", style = MaterialTheme.typography.titleMedium)
+                    Text(s.cashflowTitle, style = MaterialTheme.typography.titleMedium)
                     val maxVal = maxOf(totalIncome, totalExpense, 1L).toFloat()
-                    Text("Thu nhập: +${formatVnd(totalIncome)}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                    Text("${s.incomePrefix}: +${formatMoney(totalIncome, currency)}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                     LinearProgressIndicator(
                         progress = { (totalIncome / maxVal).coerceIn(0f, 1f) },
                         modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(999.dp))
                     )
-                    Text("Chi tiêu: -${formatVnd(totalExpense)}", style = MaterialTheme.typography.labelMedium, color = Color(0xFF3B5B76))
+                    Text("${s.expensePrefix}: -${formatMoney(totalExpense, currency)}", style = MaterialTheme.typography.labelMedium, color = Color(0xFF3B5B76))
                     LinearProgressIndicator(
                         progress = { (totalExpense / maxVal).coerceIn(0f, 1f) },
                         modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(999.dp)),
@@ -491,10 +541,10 @@ fun InsightsScreen(viewModel: FinanceViewModel) {
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f))
             ) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("Chi tiêu ngoài dự kiến (Unexpected)", style = MaterialTheme.typography.titleMedium)
-                    Text(formatVnd(unexpectedTotal), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                    Text(s.unexpectedCardTitle, style = MaterialTheme.typography.titleMedium)
+                    Text(formatMoney(unexpectedTotal, currency), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
                     Text(
-                        "Khoản chi ngoài dự kiến không đồng nghĩa với chi tiêu xấu — được tách riêng để bạn dễ điều chỉnh kế hoạch nếu cần.",
+                        s.unexpectedCardDesc,
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -506,14 +556,14 @@ fun InsightsScreen(viewModel: FinanceViewModel) {
             item {
                 Card(shape = RoundedCornerShape(18.dp)) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("Tỷ trọng chi tiêu theo nhóm", style = MaterialTheme.typography.titleMedium)
+                        Text(s.categoryBreakdownTitle, style = MaterialTheme.typography.titleMedium)
                         val expBase = maxOf(totalExpense, 1L).toFloat()
                         byGroup.forEach { (group, amt) ->
                             val ratio = (amt / expBase).coerceIn(0f, 1f)
                             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                     Text(group, style = MaterialTheme.typography.bodyMedium)
-                                    Text("${formatVnd(amt)} (${(ratio * 100).toInt()}%)", style = MaterialTheme.typography.labelMedium)
+                                    Text("${formatMoney(amt, currency)} (${(ratio * 100).toInt()}%)", style = MaterialTheme.typography.labelMedium)
                                 }
                                 LinearProgressIndicator(
                                     progress = { ratio },
@@ -529,15 +579,15 @@ fun InsightsScreen(viewModel: FinanceViewModel) {
         item {
             Card(shape = RoundedCornerShape(18.dp)) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Tiến độ Savings Goals", style = MaterialTheme.typography.titleMedium)
+                    Text(s.goalsProgressTitle, style = MaterialTheme.typography.titleMedium)
                     val active = goals.filter { it.status == GoalStatus.ACTIVE }
                     if (active.isEmpty()) {
-                        Text("Chưa có mục tiêu đang hoạt động.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(s.noActiveGoals, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     } else {
                         active.forEach { g ->
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 Text("${g.icon} ${g.name}", style = MaterialTheme.typography.bodyMedium)
-                                Text("${g.displayProgressPercent}% • ${formatVnd(g.currentBalance)}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                                Text("${g.displayProgressPercent}% • ${formatMoney(g.currentBalance, currency)}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                             }
                         }
                     }
@@ -554,6 +604,8 @@ fun AddTransactionScreen(
     viewModel: FinanceViewModel,
     onDismiss: () -> Unit
 ) {
+    val s = LocalAppStrings.current
+    val currency = LocalAppCurrency.current
     val wallets by viewModel.wallets.collectAsState()
     val activeWallets = remember(wallets) { wallets.filter { !it.isArchived } }
     val nonMainWallets = remember(activeWallets) { activeWallets.filter { it.id != AppDatabase.MAIN_WALLET_ID } }
@@ -584,15 +636,15 @@ fun AddTransactionScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            TextButton(onClick = onDismiss) { Text("Đóng") }
-            Text("Thêm giao dịch nhanh", style = MaterialTheme.typography.titleMedium)
+            TextButton(onClick = onDismiss) { Text(s.close) }
+            Text(s.addTxTitle, style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.width(48.dp))
         }
 
         // Natural Language Quick Entry
         Card(shape = RoundedCornerShape(16.dp)) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("✨ Nhập nhanh bằng ngôn ngữ tự nhiên", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                Text(s.quickNlpTitle, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                 OutlinedTextField(
                     value = quickInput,
                     onValueChange = { input ->
@@ -605,14 +657,14 @@ fun AddTransactionScreen(
                             note = p.note
                         }
                     },
-                    placeholder = { Text("VD: ăn sáng 35k, cà phê 45k, lương 18tr") },
+                    placeholder = { Text(s.quickNlpPlaceholder) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
                 parsed?.let { p ->
                     Text(
-                        text = if (p.isUncertain) "Vui lòng kiểm tra lại số tiền / danh mục bên dưới trước khi lưu."
-                        else "✓ Suy luận: ${p.type.name} • ${p.amount?.let(::formatVnd) ?: "?"} • ${p.categoryGroup} → ${p.categoryDetail}",
+                        text = if (p.isUncertain) s.quickNlpUncertain
+                        else "${s.quickNlpParsedPrefix}: ${p.type.name} • ${p.amount?.let { formatMoney(it, currency) } ?: "?"} • ${p.categoryGroup} → ${p.categoryDetail}",
                         style = MaterialTheme.typography.labelMedium,
                         color = if (p.isUncertain) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary
                     )
@@ -620,12 +672,11 @@ fun AddTransactionScreen(
             }
         }
 
-        // Transaction Type Selector
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             listOf(
-                TransactionType.EXPENSE to "Chi tiêu",
-                TransactionType.INCOME to "Thu nhập",
-                TransactionType.TRANSFER to "Chuyển ví"
+                TransactionType.EXPENSE to s.filterExpense,
+                TransactionType.INCOME to s.filterIncome,
+                TransactionType.TRANSFER to s.filterTransfer
             ).forEach { (type, label) ->
                 FilterChip(
                     selected = txType == type,
@@ -639,7 +690,7 @@ fun AddTransactionScreen(
         OutlinedTextField(
             value = amountText,
             onValueChange = { amountText = it.filter(Char::isDigit) },
-            label = { Text("Số tiền (VNĐ) *") },
+            label = { Text("${s.amountVndLabel} (${currency.code}) *") },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
@@ -662,7 +713,7 @@ fun AddTransactionScreen(
                 OutlinedTextField(
                     value = categoryDetail,
                     onValueChange = { categoryDetail = it },
-                    label = { Text("Chi tiết danh mục (VD: Ăn sáng, Xăng, Thuốc)") },
+                    label = { Text(s.categoryDetailLabel) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -670,17 +721,17 @@ fun AddTransactionScreen(
                     FilterChip(
                         selected = isPlanned,
                         onClick = { isPlanned = true },
-                        label = { Text("Đã dự tính (Planned)") },
+                        label = { Text(s.plannedChip) },
                         modifier = Modifier.weight(1f)
                     )
                     FilterChip(
                         selected = !isPlanned,
                         onClick = { isPlanned = false },
-                        label = { Text("Ngoài dự kiến") },
+                        label = { Text(s.unexpectedChip) },
                         modifier = Modifier.weight(1f)
                     )
                 }
-                Text("Mặc định trừ từ Ví Tiêu dùng (không ảnh hưởng Goal Wallets).", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(s.expenseWalletHint, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
 
             TransactionType.INCOME -> {
@@ -693,7 +744,7 @@ fun AddTransactionScreen(
                         )
                     }
                 }
-                Text("Tất cả thu nhập đều được ghi nhận vào Ví chính (Main Wallet).", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(s.incomeWalletHint, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
 
             TransactionType.TRANSFER -> {
@@ -701,17 +752,17 @@ fun AddTransactionScreen(
                     FilterChip(
                         selected = transferFromMain,
                         onClick = { transferFromMain = true },
-                        label = { Text("Ví chính → Ví nhỏ") },
+                        label = { Text(s.mainToSub) },
                         modifier = Modifier.weight(1f)
                     )
                     FilterChip(
                         selected = !transferFromMain,
                         onClick = { transferFromMain = false },
-                        label = { Text("Ví nhỏ → Ví chính") },
+                        label = { Text(s.subToMain) },
                         modifier = Modifier.weight(1f)
                     )
                 }
-                Text("Chọn ví nhỏ / Goal Wallet:", style = MaterialTheme.typography.labelMedium)
+                Text(s.pickSubWalletLabel, style = MaterialTheme.typography.labelMedium)
                 Row(
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -730,7 +781,7 @@ fun AddTransactionScreen(
         OutlinedTextField(
             value = note,
             onValueChange = { note = it },
-            label = { Text("Ghi chú") },
+            label = { Text(s.noteLabel) },
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
         )
@@ -759,7 +810,7 @@ fun AddTransactionScreen(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(14.dp)
         ) {
-            Text("Lưu giao dịch")
+            Text(s.saveTxBtn)
         }
     }
 }

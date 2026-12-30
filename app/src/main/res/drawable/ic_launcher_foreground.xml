@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Subtle inner halo -->
+    <path
+        android:fillColor="#D6F5E8"
+        android:fillAlpha="0.22"
+        android:pathData="M54,24 A30,30 0 1,1 53.99,24 Z" />
+    <!-- Cat ears -->
+    <path
+        android:fillColor="#FFFDF7"
+        android:pathData="M36,46 L31,29 L46,38 Z" />
+    <path
+        android:fillColor="#F9C6C9"
+        android:pathData="M37,43 L34,34 L43,39 Z" />
+    <path
+        android:fillColor="#FFFDF7"
+        android:pathData="M72,46 L77,29 L62,38 Z" />
+    <path
+        android:fillColor="#F9C6C9"
+        android:pathData="M71,43 L74,34 L65,39 Z" />
+    <!-- Cute cloud cat head/body -->
+    <path
+        android:fillColor="#FFFDF7"
+        android:pathData="M33,58 C33,43 41,35 54,35 C67,35 75,43 75,58 C75,71 67,77 54,77 C41,77 33,71 33,58 Z" />
+    <!-- Warm amber scarf with golden coin badge -->
+    <path
+        android:fillColor="#E88D2A"
+        android:pathData="M36,64 Q54,72 72,64 Q70,71 54,75 Q38,71 36,64 Z" />
+    <path
+        android:fillColor="#FBBF24"
+        android:pathData="M54,66 A4.5,4.5 0 1,1 53.99,66 Z" />
+    <!-- Glossy eyes -->
+    <path
+        android:fillColor="#14211D"
+        android:pathData="M45,51 A3.3,3.3 0 1,1 44.99,51 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M44,50 A1.1,1.1 0 1,1 43.99,50 Z" />
+    <path
+        android:fillColor="#14211D"
+        android:pathData="M63,51 A3.3,3.3 0 1,1 62.99,51 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M62,50 A1.1,1.1 0 1,1 61.99,50 Z" />
+    <!-- Rosy cheeks -->
+    <path
+        android:fillColor="#FB7185"
+        android:fillAlpha="0.45"
+        android:pathData="M39,55.5 A3.2,1.8 0 1,1 38.99,55.5 Z" />
+    <path
+        android:fillColor="#FB7185"
+        android:fillAlpha="0.45"
+        android:pathData="M69,55.5 A3.2,1.8 0 1,1 68.99,55.5 Z" />
+    <!-- Cute smile -->
+    <path
+        android:strokeColor="#14211D"
+        android:strokeWidth="2.0"
+        android:strokeLineCap="round"
+        android:pathData="M50,56.5 Q52,59.5 54,57.3 Q56,59.5 58,56.5" />
+    <!-- Little golden crown -->
+    <path
+        android:fillColor="#FBBF24"
+        android:pathData="M47,35 L46,27 L50.5,30.5 L54,25 L57.5,30.5 L62,27 L61,35 Z" />
+    <!-- Sparkle accent -->
+    <path
+        android:fillColor="#FDE68A"
+        android:pathData="M78,36 L79.5,39.5 L83,41 L79.5,42.5 L78,46 L76.5,42.5 L73,41 L76.5,39.5 Z" />
+</vector>

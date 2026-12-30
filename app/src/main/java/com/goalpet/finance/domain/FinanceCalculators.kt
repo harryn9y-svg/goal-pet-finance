@@ -10,10 +10,29 @@ import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.roundToLong
 
-fun formatVnd(amount: Long): String {
-    val nf = NumberFormat.getIntegerInstance(Locale("vi", "VN"))
-    return "${nf.format(amount)}đ"
+enum class AppCurrency(
+    val code: String,
+    val symbol: String,
+    val suffix: Boolean
+) {
+    VND("VND", "đ", true),
+    USD("USD", "$", false),
+    EUR("EUR", "€", false),
+    JPY("JPY", "¥", false);
+
+    companion object {
+        fun fromCode(code: String?): AppCurrency =
+            entries.find { it.code == code } ?: VND
+    }
 }
+
+fun formatMoney(amount: Long, currency: AppCurrency = AppCurrency.VND): String {
+    val locale = if (currency == AppCurrency.VND) Locale("vi", "VN") else Locale.US
+    val formatted = NumberFormat.getIntegerInstance(locale).format(amount)
+    return if (currency.suffix) "$formatted${currency.symbol}" else "${currency.symbol}$formatted"
+}
+
+fun formatVnd(amount: Long): String = formatMoney(amount, AppCurrency.VND)
 
 data class SavingsPlan(
     val remainingAmount: Long,

@@ -104,4 +104,23 @@ class FinanceDomainTest {
         assertEquals(200_000L, parsed!!.amount)
         assertTrue(parsed.isUncertain)
     }
+
+    @Test
+    fun currencyFormatter_supportsMultipleCurrencies() {
+        assertEquals("12.500đ", com.goalpet.finance.domain.formatMoney(12_500L, com.goalpet.finance.domain.AppCurrency.VND))
+        assertEquals("$1,250", com.goalpet.finance.domain.formatMoney(1_250L, com.goalpet.finance.domain.AppCurrency.USD))
+        assertEquals("€900", com.goalpet.finance.domain.formatMoney(900L, com.goalpet.finance.domain.AppCurrency.EUR))
+        assertEquals("¥50,000", com.goalpet.finance.domain.formatMoney(50_000L, com.goalpet.finance.domain.AppCurrency.JPY))
+    }
+
+    @Test
+    fun pinHashing_isDeterministicWithSameSaltAndDiffersOtherwise() {
+        val h1 = com.goalpet.finance.data.AppPreferences.hashPin("1234", "saltA")
+        val h2 = com.goalpet.finance.data.AppPreferences.hashPin("1234", "saltA")
+        val h3 = com.goalpet.finance.data.AppPreferences.hashPin("4321", "saltA")
+        val h4 = com.goalpet.finance.data.AppPreferences.hashPin("1234", "saltB")
+        assertEquals(h1, h2)
+        assertFalse(h1 == h3)
+        assertFalse(h1 == h4)
+    }
 }

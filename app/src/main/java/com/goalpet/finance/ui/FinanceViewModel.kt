@@ -3,6 +3,7 @@ package com.goalpet.finance.ui
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.goalpet.finance.data.AppPreferences
 import com.goalpet.finance.data.FinanceRepository
 import com.goalpet.finance.data.LedgerResult
 import com.goalpet.finance.data.local.AppDatabase
@@ -12,11 +13,15 @@ import com.goalpet.finance.data.local.PetMilestoneEntity
 import com.goalpet.finance.data.local.PetSpecies
 import com.goalpet.finance.data.local.TransactionEntity
 import com.goalpet.finance.data.local.WalletEntity
+import com.goalpet.finance.domain.AppCurrency
+import com.goalpet.finance.ui.i18n.AppLanguage
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -24,6 +29,22 @@ import kotlinx.coroutines.launch
 class FinanceViewModel(application: Application) : AndroidViewModel(application) {
 
     private val repo = FinanceRepository(AppDatabase.getInstance(application))
+    private val prefs = AppPreferences(application)
+
+    private val _language = MutableStateFlow(prefs.getLanguage())
+    val language: StateFlow<AppLanguage> = _language.asStateFlow()
+
+    private val _currency = MutableStateFlow(prefs.getCurrency())
+    val currency: StateFlow<AppCurrency> = _currency.asStateFlow()
+
+    private val _isPinEnabled = MutableStateFlow(prefs.isPinEnabled())
+    val isPinEnabled: StateFlow<Boolean> = _isPinEnabled.asStateFlow()
+
+    private val _isBiometricEnabled = MutableStateFlow(prefs.isBiometricEnabled())
+    val isBiometricEnabled: StateFlow<Boolean> = _isBiometricEnabled.asStateFlow()
+
+    private val _isUnlocked = MutableStateFlow(!prefs.isPinEnabled())
+    val isUnlocked: StateFlow<Boolean> = _isUnlocked.asStateFlow()
 
     val wallets: StateFlow<List<WalletEntity>> = repo.observeWallets()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -56,6 +77,52 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             repo.ensureSeeded()
         }
+    }
+
+    fun setLanguage(lang: AppLanguage) {
+        prefs.setLanguage(lang)
+        _language.value = lang
+    }
+
+    fun setCurrency(curr: AppCurrency) {
+        prefs.setCurrency(curr)
+        _currency.value = curr
+    }
+
+    fun saveNewPin(pin: String) {
+        prefs.savePin(pin)
+        _isPinEnabled.value = true
+        _isUnlocked.value = true
+        _events.tryEmit(
+            if (_language.value == AppLanguage.VI) "Đã thiết lập mã PIN 4 số." else "4-digit PIN has been set."
+        )
+    }
+
+    fun verifyPinAndUnlock(pin: String): Boolean {
+        val ok = prefs.verifyPin(pin)
+        if (ok) _isUnlocked.value = true
+        return ok
+    }
+
+    fun unlockWithBiometric() {
+        _isUnlocked.value = true
+    }
+
+    fun disablePinWithVerification(pin: String): Boolean {
+        if (!prefs.verifyPin(pin)) return false
+        prefs.clearPin()
+        _isPinEnabled.value = false
+        _isBiometricEnabled.value = false
+        _isUnlocked.value = true
+        _events.tryEmit(
+            if (_language.value == AppLanguage.VI) "Đã tắt khóa mã PIN." else "PIN lock disabled."
+        )
+        return true
+    }
+
+    fun setBiometricEnabled(enabled: Boolean) {
+        prefs.setBiometricEnabled(enabled)
+        _isBiometricEnabled.value = prefs.isBiometricEnabled()
     }
 
     fun observeGoal(goalId: String): Flow<GoalWithBalance?> = repo.observeGoal(goalId)

@@ -52,12 +52,14 @@ import com.goalpet.finance.data.local.GoalStatus
 import com.goalpet.finance.data.local.GoalWithBalance
 import com.goalpet.finance.data.local.PetSpecies
 import com.goalpet.finance.domain.calculateSavingsPlan
-import com.goalpet.finance.domain.formatVnd
+import com.goalpet.finance.domain.formatMoney
 import com.goalpet.finance.domain.getPetStageMeta
 import com.goalpet.finance.domain.getTapLines
 import com.goalpet.finance.domain.petStageForPercent
 import com.goalpet.finance.ui.FinanceViewModel
 import com.goalpet.finance.ui.components.VirtualPetAvatar
+import com.goalpet.finance.ui.i18n.LocalAppCurrency
+import com.goalpet.finance.ui.i18n.LocalAppStrings
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -69,8 +71,11 @@ private val dateFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("dd/M
 fun GoalsHomeScreen(
     viewModel: FinanceViewModel,
     onGoalClick: (String) -> Unit,
-    onCreateGoalClick: () -> Unit
+    onCreateGoalClick: () -> Unit,
+    onSettingsClick: () -> Unit
 ) {
+    val s = LocalAppStrings.current
+    val currency = LocalAppCurrency.current
     val goals by viewModel.goals.collectAsState()
     val totalGoalAllocated by viewModel.totalGoalAllocated.collectAsState()
     val latestMilestone by viewModel.latestMilestone.collectAsState()
@@ -88,23 +93,42 @@ fun GoalsHomeScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Save for what matters",
+                        text = s.tagline,
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Text(
-                        text = "Mục tiêu tiết kiệm",
-                        style = MaterialTheme.typography.headlineMedium
+                        text = s.goalsTitle,
+                        style = MaterialTheme.typography.headlineMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
-                Button(
-                    onClick = onCreateGoalClick,
-                    shape = RoundedCornerShape(12.dp),
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("+ Tạo Goal")
+                    Surface(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable(onClick = onSettingsClick),
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text("⚙️")
+                        }
+                    }
+                    Button(
+                        onClick = onCreateGoalClick,
+                        shape = RoundedCornerShape(12.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                    ) {
+                        Text(s.createGoalShort)
+                    }
                 }
             }
         }
@@ -125,18 +149,18 @@ fun GoalsHomeScreen(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
-                            text = "Tổng đã phân bổ vào Goals",
+                            text = s.totalAllocatedToGoals,
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.88f)
                         )
                         Text(
-                            text = "${activeGoals.size} đang chạy",
+                            text = "${activeGoals.size} ${s.activeCountSuffix}",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onPrimary
                         )
                     }
                     Text(
-                        text = formatVnd(totalGoalAllocated),
+                        text = formatMoney(totalGoalAllocated, currency),
                         style = MaterialTheme.typography.headlineMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onPrimary
@@ -169,11 +193,11 @@ fun GoalsHomeScreen(
                     ) {
                         VirtualPetAvatar(species = PetSpecies.MOCHI, stage = 0, size = 104.dp)
                         Text(
-                            text = "Bắt đầu mục tiêu đầu tiên của bạn",
+                            text = s.emptyGoalsTitle,
                             style = MaterialTheme.typography.titleMedium
                         )
                         Text(
-                            text = "Mỗi mục tiêu sẽ có một Ví mục tiêu riêng và một Virtual Pet đồng hành lớn lên cùng khoản tiết kiệm thật của bạn.",
+                            text = s.emptyGoalsDesc,
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -182,14 +206,14 @@ fun GoalsHomeScreen(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(12.dp)
                         ) {
-                            Text("Tạo mục tiêu đầu tiên")
+                            Text(s.createFirstGoal)
                         }
                         OutlinedButton(
                             onClick = { viewModel.seedDemoData() },
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(12.dp)
                         ) {
-                            Text("Nạp dữ liệu mẫu để trải nghiệm ngay")
+                            Text(s.loadDemoData)
                         }
                     }
                 }
@@ -198,7 +222,7 @@ fun GoalsHomeScreen(
             if (activeGoals.isNotEmpty()) {
                 item(key = "active_label") {
                     Text(
-                        text = "Đang đồng hành (${activeGoals.size})",
+                        text = "${s.activeSection} (${activeGoals.size})",
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -211,7 +235,7 @@ fun GoalsHomeScreen(
             if (completedGoals.isNotEmpty()) {
                 item(key = "completed_label") {
                     Text(
-                        text = "Đã hoàn thành (${completedGoals.size})",
+                        text = "${s.completedSection} (${completedGoals.size})",
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -228,6 +252,8 @@ fun GoalsHomeScreen(
 
 @Composable
 private fun GoalCardItem(goal: GoalWithBalance, onClick: () -> Unit) {
+    val s = LocalAppStrings.current
+    val currency = LocalAppCurrency.current
     val displayStage = maxOf(goal.highestStageUnlocked, petStageForPercent(goal.displayProgressPercent))
     val plan = remember(goal.targetAmount, goal.currentBalance, goal.deadlineEpochDay) {
         calculateSavingsPlan(goal.targetAmount, goal.currentBalance, goal.deadlineEpochDay)
@@ -293,9 +319,9 @@ private fun GoalCardItem(goal: GoalWithBalance, onClick: () -> Unit) {
                     Spacer(Modifier.height(2.dp))
                     Text(
                         text = when (goal.status) {
-                            GoalStatus.COMPLETED -> "${goal.petName} đã trưởng thành • Kỷ niệm được bảo lưu"
-                            GoalStatus.PAUSED -> "Đang tạm dừng • Còn thiếu ${formatVnd(goal.remainingAmount)}"
-                            else -> "${goal.petName} (Cấp ${displayStage + 1}/5) • Còn thiếu ${formatVnd(goal.remainingAmount)}"
+                            GoalStatus.COMPLETED -> "${goal.petName} ${s.petMaturedLabel}"
+                            GoalStatus.PAUSED -> "${s.pausedPrefix} • ${s.remainingPrefix} ${formatMoney(goal.remainingAmount, currency)}"
+                            else -> "${goal.petName} (Lv.${displayStage + 1}/5) • ${s.remainingPrefix} ${formatMoney(goal.remainingAmount, currency)}"
                         },
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -320,13 +346,13 @@ private fun GoalCardItem(goal: GoalWithBalance, onClick: () -> Unit) {
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = "${formatVnd(goal.currentBalance)} / ${formatVnd(goal.targetAmount)}",
+                    text = "${formatMoney(goal.currentBalance, currency)} / ${formatMoney(goal.targetAmount, currency)}",
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold
                 )
                 if (plan != null && goal.status == GoalStatus.ACTIVE && plan.remainingAmount > 0L) {
                     Text(
-                        text = "~${formatVnd(plan.perMonth)}/tháng",
+                        text = "~${formatMoney(plan.perMonth, currency)}${s.perMonthSuffix}",
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -342,6 +368,8 @@ fun GoalDetailScreen(
     viewModel: FinanceViewModel,
     onBack: () -> Unit
 ) {
+    val s = LocalAppStrings.current
+    val currency = LocalAppCurrency.current
     val goal by viewModel.observeGoal(goalId).collectAsState(initial = null)
     val milestones by viewModel.observeMilestones(goalId).collectAsState(initial = emptyList())
     val wallets by viewModel.wallets.collectAsState()
@@ -350,7 +378,7 @@ fun GoalDetailScreen(
     val currentGoal = goal
     if (currentGoal == null) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text("Đang tải mục tiêu...")
+            Text(s.loadingGoal)
         }
         return
     }
@@ -379,13 +407,13 @@ fun GoalDetailScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                TextButton(onClick = onBack) { Text("← Quay lại") }
+                TextButton(onClick = onBack) { Text(s.back) }
                 if (currentGoal.status != GoalStatus.COMPLETED) {
                     TextButton(onClick = { viewModel.togglePauseGoal(currentGoal.id) }) {
-                        Text(if (currentGoal.status == GoalStatus.PAUSED) "Tiếp tục" else "Tạm dừng")
+                        Text(if (currentGoal.status == GoalStatus.PAUSED) s.resume else s.pause)
                     }
                 } else {
-                    Text("👑 Đã hoàn thành", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
+                    Text(s.completedBadge, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
                 }
             }
         }
@@ -422,11 +450,11 @@ fun GoalDetailScreen(
                         onTap = { tapIndex++ }
                     )
                     Text(
-                        text = "${currentGoal.petName} • Cấp ${displayStage + 1}/5 (${stageMeta.title})",
+                        text = "${currentGoal.petName} • Lv.${displayStage + 1}/5 (${stageMeta.title})",
                         style = MaterialTheme.typography.titleMedium
                     )
                     Text(
-                        text = "Chạm vào bé để vuốt ve • Phần thưởng: ${stageMeta.unlockReward}",
+                        text = "${s.tapPetHint} • ${stageMeta.unlockReward}",
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -434,7 +462,7 @@ fun GoalDetailScreen(
             }
         }
 
-        // Mystery Next-Stage Preview (Curiosity Hook)
+        // Mystery Next-Stage Preview
         if (displayStage < 4) {
             item {
                 val nextMeta = getPetStageMeta(currentGoal.petSpecies, displayStage + 1)
@@ -453,17 +481,17 @@ fun GoalDetailScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(
-                                text = "✨ Hình thái tiếp theo (Mốc ${nextMeta.thresholdPercent}%)",
+                                text = "${s.nextStageTitle} (${nextMeta.thresholdPercent}%)",
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.secondary
                             )
                             Text(
-                                text = "Mở khóa: ${nextMeta.title}",
+                                text = "${s.unlockLabel}: ${nextMeta.title}",
                                 style = MaterialTheme.typography.titleMedium
                             )
                             Text(
-                                text = "Tiết kiệm thêm ${formatVnd(neededForNext)} để mở khóa ${nextMeta.unlockReward}.",
+                                text = s.saveMoreToUnlock.format(formatMoney(neededForNext, currency), nextMeta.unlockReward),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -497,7 +525,7 @@ fun GoalDetailScreen(
                         )
                     }
                     Text(
-                        text = formatVnd(currentGoal.currentBalance),
+                        text = formatMoney(currentGoal.currentBalance, currency),
                         style = MaterialTheme.typography.headlineMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary
@@ -510,10 +538,10 @@ fun GoalDetailScreen(
                             .clip(RoundedCornerShape(999.dp))
                     )
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Mục tiêu: ${formatVnd(currentGoal.targetAmount)}", style = MaterialTheme.typography.labelMedium)
+                        Text("${s.targetLabel}: ${formatMoney(currentGoal.targetAmount, currency)}", style = MaterialTheme.typography.labelMedium)
                         Text(
-                            text = if (currentGoal.isOverTarget) "Vượt mục tiêu (+${formatVnd(currentGoal.currentBalance - currentGoal.targetAmount)})"
-                            else "Còn thiếu: ${formatVnd(currentGoal.remainingAmount)}",
+                            text = if (currentGoal.isOverTarget) "${s.overTargetLabel} (+${formatMoney(currentGoal.currentBalance - currentGoal.targetAmount, currency)})"
+                            else "${s.remainingPrefix}: ${formatMoney(currentGoal.remainingAmount, currency)}",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -521,7 +549,7 @@ fun GoalDetailScreen(
                     plan?.let { p ->
                         if (p.remainingAmount > 0L) {
                             Text(
-                                text = "Kế hoạch gợi ý: ~${formatVnd(p.perMonth)}/tháng • ~${formatVnd(p.perWeek)}/tuần (${p.daysRemaining} ngày còn lại)",
+                                text = "${s.planPrefix}: ~${formatMoney(p.perMonth, currency)}${s.perMonthSuffix} • ~${formatMoney(p.perWeek, currency)}${s.perWeekSuffix} (${p.daysRemaining} ${s.daysRemainingSuffix})",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.primary
                             )
@@ -541,13 +569,13 @@ fun GoalDetailScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Nạp / Rút qua Ví chính", style = MaterialTheme.typography.titleMedium)
-                        Text("Ví chính: ${formatVnd(mainBalance)}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(s.depositWithdrawTitle, style = MaterialTheme.typography.titleMedium)
+                        Text("${s.mainWalletShort}: ${formatMoney(mainBalance, currency)}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     OutlinedTextField(
                         value = amountText,
                         onValueChange = { amountText = it.filter(Char::isDigit) },
-                        label = { Text("Số tiền (VNĐ)") },
+                        label = { Text("${s.amountVndLabel} (${currency.code})") },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.fillMaxWidth()
@@ -556,26 +584,26 @@ fun GoalDetailScreen(
                         Button(
                             onClick = {
                                 val amt = amountText.toLongOrNull() ?: 0L
-                                viewModel.recordTransfer(amt, AppDatabase.MAIN_WALLET_ID, currentGoal.walletId, "Nạp vào ${currentGoal.name}")
+                                viewModel.recordTransfer(amt, AppDatabase.MAIN_WALLET_ID, currentGoal.walletId, "${s.mainToGoal}: ${currentGoal.name}")
                             },
                             modifier = Modifier.weight(1f),
                             shape = RoundedCornerShape(12.dp)
                         ) {
-                            Text("+ Nạp tiền")
+                            Text(s.depositBtn)
                         }
                         OutlinedButton(
                             onClick = {
                                 val amt = amountText.toLongOrNull() ?: 0L
-                                viewModel.recordTransfer(amt, currentGoal.walletId, AppDatabase.MAIN_WALLET_ID, "Rút từ ${currentGoal.name}")
+                                viewModel.recordTransfer(amt, currentGoal.walletId, AppDatabase.MAIN_WALLET_ID, "${s.goalToMain}: ${currentGoal.name}")
                             },
                             modifier = Modifier.weight(1f),
                             shape = RoundedCornerShape(12.dp)
                         ) {
-                            Text("↙ Rút về Ví chính")
+                            Text(s.withdrawBtn)
                         }
                     }
                     Text(
-                        text = "Rút tiền không làm mất cấp độ hay lịch sử thành tựu của ${currentGoal.petName}.",
+                        text = s.nonPunitiveNote.format(currentGoal.petName),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -585,7 +613,7 @@ fun GoalDetailScreen(
 
         // Immutable Milestone History
         item {
-            Text("Lịch sử thành tựu của ${currentGoal.petName} (${milestones.size})", style = MaterialTheme.typography.titleMedium)
+            Text("${s.milestoneHistoryTitle.format(currentGoal.petName)} (${milestones.size})", style = MaterialTheme.typography.titleMedium)
         }
         items(milestones, key = { it.id }) { ms ->
             val dateStr = Instant.ofEpochMilli(ms.achievedAt).atZone(ZoneId.systemDefault()).toLocalDate().format(dateFormatter)
@@ -606,7 +634,7 @@ fun GoalDetailScreen(
 
         // Goal Wallet Transactions
         item {
-            Text("Lịch sử Ví mục tiêu (${goalTransactions.size})", style = MaterialTheme.typography.titleMedium)
+            Text("${s.goalWalletHistoryTitle} (${goalTransactions.size})", style = MaterialTheme.typography.titleMedium)
         }
         items(goalTransactions, key = { it.id }) { tx ->
             val isDeposit = tx.toWalletId == currentGoal.walletId
@@ -620,11 +648,11 @@ fun GoalDetailScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(if (isDeposit) "Ví chính → Goal" else "Goal → Ví chính", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                        Text(if (isDeposit) s.mainToGoal else s.goalToMain, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
                         Text("$dateStr • ${tx.note}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Text(
-                        text = "${if (isDeposit) "+" else "-"}${formatVnd(tx.amount)}",
+                        text = "${if (isDeposit) "+" else "-"}${formatMoney(tx.amount, currency)}",
                         style = MaterialTheme.typography.titleMedium,
                         color = if (isDeposit) MaterialTheme.colorScheme.primary else Color(0xFF5C6BC0)
                     )
@@ -641,6 +669,8 @@ fun CreateGoalScreen(
     viewModel: FinanceViewModel,
     onBack: () -> Unit
 ) {
+    val s = LocalAppStrings.current
+    val currency = LocalAppCurrency.current
     var name by remember { mutableStateOf("") }
     var reason by remember { mutableStateOf("") }
     var targetText by remember { mutableStateOf("15000000") }
@@ -668,12 +698,11 @@ fun CreateGoalScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            TextButton(onClick = onBack) { Text("← Hủy") }
-            Text("Tạo mục tiêu mới", style = MaterialTheme.typography.titleMedium)
+            TextButton(onClick = onBack) { Text(s.cancel) }
+            Text(s.createGoalTitle, style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.width(48.dp))
         }
 
-        // Live Pet Preview
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.Center
@@ -681,7 +710,6 @@ fun CreateGoalScreen(
             VirtualPetAvatar(species = selectedSpecies, stage = 1, size = 108.dp, interactive = true)
         }
 
-        // Species Selector
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -720,15 +748,15 @@ fun CreateGoalScreen(
         OutlinedTextField(
             value = name,
             onValueChange = { name = it },
-            label = { Text("Tên mục tiêu *") },
-            placeholder = { Text("VD: Mua MacBook Pro, Du lịch...") },
+            label = { Text(s.goalNameLabel) },
+            placeholder = { Text(s.goalNamePlaceholder) },
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
         )
         OutlinedTextField(
             value = reason,
             onValueChange = { reason = it },
-            label = { Text("Vì sao mục tiêu này quan trọng?") },
+            label = { Text(s.goalReasonLabel) },
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
         )
@@ -736,7 +764,7 @@ fun CreateGoalScreen(
             OutlinedTextField(
                 value = targetText,
                 onValueChange = { targetText = it.filter(Char::isDigit) },
-                label = { Text("Số tiền mục tiêu *") },
+                label = { Text("${s.targetAmountLabel} (${currency.code})") },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 singleLine = true,
                 modifier = Modifier.weight(1.4f)
@@ -744,7 +772,7 @@ fun CreateGoalScreen(
             OutlinedTextField(
                 value = monthsText,
                 onValueChange = { monthsText = it.filter(Char::isDigit) },
-                label = { Text("Số tháng") },
+                label = { Text(s.monthsLabel) },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 singleLine = true,
                 modifier = Modifier.weight(0.8f)
@@ -753,7 +781,7 @@ fun CreateGoalScreen(
         OutlinedTextField(
             value = petName,
             onValueChange = { petName = it },
-            label = { Text("Đặt tên cho Virtual Pet riêng") },
+            label = { Text(s.petNameLabel) },
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
         )
@@ -764,7 +792,7 @@ fun CreateGoalScreen(
                 color = MaterialTheme.colorScheme.primaryContainer
             ) {
                 Text(
-                    text = "Kế hoạch dự kiến: ~${formatVnd(p.perMonth)}/tháng • ~${formatVnd(p.perWeek)}/tuần",
+                    text = "${s.planPrefix}: ~${formatMoney(p.perMonth, currency)}${s.perMonthSuffix} • ~${formatMoney(p.perWeek, currency)}${s.perWeekSuffix}",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onPrimaryContainer,
                     modifier = Modifier
@@ -775,7 +803,7 @@ fun CreateGoalScreen(
         }
 
         Text(
-            text = "Hệ thống sẽ tự động tạo 1 Goal Wallet riêng và 1 Virtual Pet riêng cho mục tiêu này.",
+            text = s.autoWalletNote,
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -796,7 +824,7 @@ fun CreateGoalScreen(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(14.dp)
         ) {
-            Text("Tạo mục tiêu & Nhận Pet")
+            Text(s.createGoalSubmit)
         }
     }
 }
