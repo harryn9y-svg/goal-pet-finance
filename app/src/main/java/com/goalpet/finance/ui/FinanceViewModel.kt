@@ -98,6 +98,8 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
         )
     }
 
+    fun verifyPin(pin: String): Boolean = prefs.verifyPin(pin)
+
     fun verifyPinAndUnlock(pin: String): Boolean {
         val ok = prefs.verifyPin(pin)
         if (ok) _isUnlocked.value = true
@@ -122,7 +124,15 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
 
     fun setBiometricEnabled(enabled: Boolean) {
         prefs.setBiometricEnabled(enabled)
-        _isBiometricEnabled.value = prefs.isBiometricEnabled()
+        val actual = prefs.isBiometricEnabled()
+        _isBiometricEnabled.value = actual
+        _events.tryEmit(
+            if (_language.value == AppLanguage.VI) {
+                if (actual) "Đã bật đăng nhập sinh trắc học." else "Đã tắt đăng nhập sinh trắc học."
+            } else {
+                if (actual) "Biometric login enabled." else "Biometric login disabled."
+            }
+        )
     }
 
     fun observeGoal(goalId: String): Flow<GoalWithBalance?> = repo.observeGoal(goalId)

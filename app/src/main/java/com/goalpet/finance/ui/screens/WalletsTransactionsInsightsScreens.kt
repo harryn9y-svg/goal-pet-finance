@@ -53,12 +53,19 @@ import com.goalpet.finance.data.local.TransactionEntity
 import com.goalpet.finance.data.local.TransactionType
 import com.goalpet.finance.data.local.WalletEntity
 import com.goalpet.finance.data.local.WalletType
+import com.goalpet.finance.domain.calculateCategorySlices
+import com.goalpet.finance.domain.calculateCategorySlicesForMonth
+import com.goalpet.finance.domain.calculateThreeMonthComparison
 import com.goalpet.finance.domain.formatMoney
 import com.goalpet.finance.domain.parseQuickTransaction
 import com.goalpet.finance.ui.FinanceViewModel
+import com.goalpet.finance.ui.components.ExpenseDonutChartSection
+import com.goalpet.finance.ui.components.ThreeMonthComparisonCard
+import com.goalpet.finance.ui.i18n.AppLanguage
 import com.goalpet.finance.ui.i18n.LocalAppCurrency
 import com.goalpet.finance.ui.i18n.LocalAppStrings
 import java.time.Instant
+import java.time.YearMonth
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
@@ -493,19 +500,38 @@ private fun TransactionRowItem(
 fun InsightsScreen(viewModel: FinanceViewModel) {
     val s = LocalAppStrings.current
     val currency = LocalAppCurrency.current
+    val language by viewModel.language.collectAsState()
+    val isVi = language == AppLanguage.VI
     val transactions by viewModel.transactions.collectAsState()
     val goals by viewModel.goals.collectAsState()
 
-    val totalIncome = remember(transactions) { transactions.filter { it.type == TransactionType.INCOME }.sumOf { it.amount } }
-    val totalExpense = remember(transactions) { transactions.filter { it.type == TransactionType.EXPENSE }.sumOf { it.amount } }
+    val fallbackGroup = if (isVi) "Khác" else "Other"
+    val currentMonth = remember { YearMonth.now() }
+    var pieScopeThisMonth by remember { mutableStateOf(false) }
+
+    val totalIncome = remember(transactions) {
+        transactions.filter { it.type == TransactionType.INCOME }.sumOf { it.amount }
+    }
+    val totalExpense = remember(transactions) {
+        transactions.filter { it.type == TransactionType.EXPENSE }.sumOf { it.amount }
+    }
     val unexpectedTotal = remember(transactions) {
         transactions.filter { it.type == TransactionType.EXPENSE && !it.isPlanned }.sumOf { it.amount }
     }
-    val byGroup = remember(transactions) {
-        transactions.filter { it.type == TransactionType.EXPENSE }
-            .groupBy { it.categoryGroup.ifBlank { "Khác" } }
-            .mapValues { (_, list) -> list.sumOf { it.amount } }
-            .entries.sortedByDescending { it.value }
+    val categorySlices = remember(transactions, pieScopeThisMonth, fallbackGroup, currentMonth) {
+        if (pieScopeThisMonth) {
+            calculateCategorySlicesForMonth(transactions, month = currentMonth, fallbackGroupName = fallbackGroup)
+        } else {
+            calculateCategorySlices(transactions, fallbackGroupName = fallbackGroup)
+        }
+    }
+    val pieTotal = remember(categorySlices) { categorySlices.sumOf { it.amount } }
+    val threeMonthComparison = remember(transactions, fallbackGroup, currentMonth) {
+        calculateThreeMonthComparison(
+            transactions = transactions,
+            referenceMonth = currentMonth,
+            fallbackGroupName = fallbackGroup
+        )
     }
 
     LazyColumn(
@@ -535,6 +561,62 @@ fun InsightsScreen(viewModel: FinanceViewModel) {
             }
         }
 
+        // 3-Month Expense Comparison (Current Month vs Previous 3 Months)
+        item {
+            ThreeMonthComparisonCard(
+                comparison = threeMonthComparison,
+                currency = currency,
+                isVietnamese = isVi
+            )
+        }
+
+        // Expense Breakdown Donut/Pie Chart + Color-coded Legend
+        item {
+            Card(shape = RoundedCornerShape(18.dp)) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = s.categoryBreakdownTitle,
+                            style = MaterialTheme.typography.titleMedium,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            FilterChip(
+                                selected = pieScopeThisMonth,
+                                onClick = { pieScopeThisMonth = true },
+                                label = { Text(if (isVi) "Tháng này" else "This mo") }
+                            )
+                            FilterChip(
+                                selected = !pieScopeThisMonth,
+                                onClick = { pieScopeThisMonth = false },
+                                label = { Text(if (isVi) "Tất cả" else "All") }
+                            )
+                        }
+                    }
+
+                    if (categorySlices.isEmpty()) {
+                        Text(
+                            text = if (isVi) "Chưa có khoản chi tiêu nào trong giai đoạn này."
+                            else "No expenses recorded for this period yet.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    } else {
+                        ExpenseDonutChartSection(
+                            slices = categorySlices,
+                            totalAmount = pieTotal,
+                            currency = currency,
+                            isVietnamese = isVi
+                        )
+                    }
+                }
+            }
+        }
+
         item {
             Card(
                 shape = RoundedCornerShape(18.dp),
@@ -548,30 +630,6 @@ fun InsightsScreen(viewModel: FinanceViewModel) {
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                }
-            }
-        }
-
-        if (byGroup.isNotEmpty()) {
-            item {
-                Card(shape = RoundedCornerShape(18.dp)) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text(s.categoryBreakdownTitle, style = MaterialTheme.typography.titleMedium)
-                        val expBase = maxOf(totalExpense, 1L).toFloat()
-                        byGroup.forEach { (group, amt) ->
-                            val ratio = (amt / expBase).coerceIn(0f, 1f)
-                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text(group, style = MaterialTheme.typography.bodyMedium)
-                                    Text("${formatMoney(amt, currency)} (${(ratio * 100).toInt()}%)", style = MaterialTheme.typography.labelMedium)
-                                }
-                                LinearProgressIndicator(
-                                    progress = { ratio },
-                                    modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(999.dp))
-                                )
-                            }
-                        }
-                    }
                 }
             }
         }

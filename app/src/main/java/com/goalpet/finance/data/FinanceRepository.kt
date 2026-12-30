@@ -16,6 +16,7 @@ import com.goalpet.finance.domain.formatVnd
 import com.goalpet.finance.domain.petStageForPercent
 import kotlinx.coroutines.flow.Flow
 import java.time.LocalDate
+import java.time.ZoneId
 import java.util.UUID
 
 sealed class LedgerResult {
@@ -64,12 +65,51 @@ class FinanceRepository(private val db: AppDatabase) {
         val hasTx = txDao.countForWallet(AppDatabase.MAIN_WALLET_ID) > 0
         if (hasTx) return LedgerResult.Error("Dữ liệu đã tồn tại, không ghi đè.")
 
+        val zone = ZoneId.systemDefault()
+        val firstOfCurrentMonth = LocalDate.now().withDayOfMonth(1)
+        fun pastMonthTimestamp(monthsAgo: Long, dayOffset: Long): Long =
+            firstOfCurrentMonth
+                .minusMonths(monthsAgo)
+                .plusDays(dayOffset)
+                .atTime(10, 0)
+                .atZone(zone)
+                .toInstant()
+                .toEpochMilli()
+
+        // Month -3 historical cashflow (total expense: 3,450,000đ)
+        recordIncome(5_000_000L, "Lương", "Lương tháng trước (-3T)", timestamp = pastMonthTimestamp(3, 1))
+        recordTransfer(3_500_000L, AppDatabase.MAIN_WALLET_ID, AppDatabase.SPENDING_WALLET_ID, "Phân bổ chi tiêu (-3T)", timestamp = pastMonthTimestamp(3, 2))
+        recordExpense(1_350_000L, AppDatabase.SPENDING_WALLET_ID, "Ăn uống", "Ăn trưa", true, "Ăn uống tháng -3", timestamp = pastMonthTimestamp(3, 6))
+        recordExpense(1_100_000L, AppDatabase.SPENDING_WALLET_ID, "Nhà ở", "Điện", true, "Điện nước & sinh hoạt", timestamp = pastMonthTimestamp(3, 10))
+        recordExpense(550_000L, AppDatabase.SPENDING_WALLET_ID, "Di chuyển", "Xăng", true, "Xăng xe đi làm", timestamp = pastMonthTimestamp(3, 14))
+        recordExpense(450_000L, AppDatabase.SPENDING_WALLET_ID, "Giải trí", "Xem phim", true, "Xem phim cuối tuần", timestamp = pastMonthTimestamp(3, 18))
+
+        // Month -2 historical cashflow (total expense: 3,950,000đ)
+        recordIncome(4_000_000L, "Lương", "Lương tháng trước (-2T)", timestamp = pastMonthTimestamp(2, 1))
+        recordTransfer(4_000_000L, AppDatabase.MAIN_WALLET_ID, AppDatabase.SPENDING_WALLET_ID, "Phân bổ chi tiêu (-2T)", timestamp = pastMonthTimestamp(2, 2))
+        recordExpense(1_450_000L, AppDatabase.SPENDING_WALLET_ID, "Ăn uống", "Ăn tối", true, "Ăn uống tháng -2", timestamp = pastMonthTimestamp(2, 5))
+        recordExpense(1_150_000L, AppDatabase.SPENDING_WALLET_ID, "Nhà ở", "Điện", true, "Hóa đơn nhà ở", timestamp = pastMonthTimestamp(2, 11))
+        recordExpense(850_000L, AppDatabase.SPENDING_WALLET_ID, "Mua sắm", "Quần áo", true, "Mua áo khoác", timestamp = pastMonthTimestamp(2, 15))
+        recordExpense(500_000L, AppDatabase.SPENDING_WALLET_ID, "Di chuyển", "Taxi", true, "Di chuyển trong tháng", timestamp = pastMonthTimestamp(2, 20))
+
+        // Month -1 historical cashflow (total expense: 3,700,000đ)
+        recordIncome(4_000_000L, "Lương", "Lương tháng trước (-1T)", timestamp = pastMonthTimestamp(1, 1))
+        recordTransfer(3_600_000L, AppDatabase.MAIN_WALLET_ID, AppDatabase.SPENDING_WALLET_ID, "Phân bổ chi tiêu (-1T)", timestamp = pastMonthTimestamp(1, 2))
+        recordExpense(1_500_000L, AppDatabase.SPENDING_WALLET_ID, "Ăn uống", "Cà phê", true, "Ăn uống tháng -1", timestamp = pastMonthTimestamp(1, 7))
+        recordExpense(1_100_000L, AppDatabase.SPENDING_WALLET_ID, "Nhà ở", "Internet", true, "Điện nước & Internet", timestamp = pastMonthTimestamp(1, 12))
+        recordExpense(600_000L, AppDatabase.SPENDING_WALLET_ID, "Di chuyển", "Xăng", true, "Xăng & gửi xe", timestamp = pastMonthTimestamp(1, 16))
+        recordExpense(500_000L, AppDatabase.SPENDING_WALLET_ID, "Giáo dục", "Sách", true, "Sách tài chính cá nhân", timestamp = pastMonthTimestamp(1, 21))
+
+        // Current month cashflow (total expense: 3,150,000đ vs 3,700,000đ 3-mo avg -> -15%)
         recordIncome(25_000_000L, "Lương", "Lương tháng hiện tại (dữ liệu mẫu)")
         recordTransfer(6_000_000L, AppDatabase.MAIN_WALLET_ID, AppDatabase.SPENDING_WALLET_ID, "Phân bổ ví Tiêu dùng")
         recordTransfer(3_000_000L, AppDatabase.MAIN_WALLET_ID, AppDatabase.INVESTMENT_WALLET_ID, "Phân bổ ví Đầu tư")
 
         recordExpense(35_000L, AppDatabase.SPENDING_WALLET_ID, "Ăn uống", "Ăn sáng", true, "Phở bò sáng")
         recordExpense(45_000L, AppDatabase.SPENDING_WALLET_ID, "Ăn uống", "Cà phê", true, "Cà phê sữa đá")
+        recordExpense(1_050_000L, AppDatabase.SPENDING_WALLET_ID, "Ăn uống", "Ăn trưa", true, "Cơm trưa văn phòng")
+        recordExpense(1_100_000L, AppDatabase.SPENDING_WALLET_ID, "Nhà ở", "Điện", true, "Điện nước tháng này")
+        recordExpense(500_000L, AppDatabase.SPENDING_WALLET_ID, "Di chuyển", "Xăng", true, "Đổ xăng & gửi xe")
         recordExpense(420_000L, AppDatabase.SPENDING_WALLET_ID, "Sức khỏe", "Thuốc", false, "Mua thuốc cảm ngoài dự kiến")
 
         val today = LocalDate.now().toEpochDay()
@@ -120,7 +160,8 @@ class FinanceRepository(private val db: AppDatabase) {
     suspend fun recordIncome(
         amount: Long,
         categoryDetail: String,
-        note: String
+        note: String,
+        timestamp: Long = System.currentTimeMillis()
     ): LedgerResult {
         if (amount <= 0L) return LedgerResult.Error("Số tiền phải lớn hơn 0đ.")
         return db.withTransaction {
@@ -136,7 +177,8 @@ class FinanceRepository(private val db: AppDatabase) {
                     categoryGroup = "Thu nhập",
                     categoryDetail = categoryDetail.ifBlank { "Thu nhập" },
                     isPlanned = true,
-                    note = note.trim()
+                    note = note.trim(),
+                    timestamp = timestamp
                 )
             )
             LedgerResult.Success("Đã ghi nhận thu nhập +${formatVnd(amount)} vào Ví chính.")
@@ -149,7 +191,8 @@ class FinanceRepository(private val db: AppDatabase) {
         categoryGroup: String,
         categoryDetail: String,
         isPlanned: Boolean,
-        note: String
+        note: String,
+        timestamp: Long = System.currentTimeMillis()
     ): LedgerResult {
         if (amount <= 0L) return LedgerResult.Error("Số tiền phải lớn hơn 0đ.")
         return db.withTransaction {
@@ -173,7 +216,8 @@ class FinanceRepository(private val db: AppDatabase) {
                     categoryGroup = categoryGroup.ifBlank { "Khác" },
                     categoryDetail = categoryDetail.ifBlank { categoryGroup.ifBlank { "Chi tiêu" } },
                     isPlanned = isPlanned,
-                    note = note.trim()
+                    note = note.trim(),
+                    timestamp = timestamp
                 )
             )
             val msg = if (isPlanned) {
@@ -193,7 +237,8 @@ class FinanceRepository(private val db: AppDatabase) {
         amount: Long,
         fromWalletId: String,
         toWalletId: String,
-        note: String
+        note: String,
+        timestamp: Long = System.currentTimeMillis()
     ): LedgerResult {
         if (amount <= 0L) return LedgerResult.Error("Số tiền chuyển phải lớn hơn 0đ.")
         if (fromWalletId == toWalletId) return LedgerResult.Error("Ví nguồn và ví đích phải khác nhau.")
@@ -227,7 +272,8 @@ class FinanceRepository(private val db: AppDatabase) {
                     amount = amount,
                     fromWalletId = fromWallet.id,
                     toWalletId = toWallet.id,
-                    note = note.trim().ifBlank { "${fromWallet.name} → ${toWallet.name}" }
+                    note = note.trim().ifBlank { "${fromWallet.name} → ${toWallet.name}" },
+                    timestamp = timestamp
                 )
             )
 

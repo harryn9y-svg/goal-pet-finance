@@ -55,6 +55,12 @@ import com.goalpet.finance.ui.i18n.LocalAppStrings
 private const val ALLOWED_BIOMETRICS =
     BiometricManager.Authenticators.BIOMETRIC_STRONG or BiometricManager.Authenticators.BIOMETRIC_WEAK
 
+private tailrec fun android.content.Context.findFragmentActivity(): FragmentActivity? = when (this) {
+    is FragmentActivity -> this
+    is android.content.ContextWrapper -> baseContext.findFragmentActivity()
+    else -> null
+}
+
 private fun canUseBiometric(context: android.content.Context): Boolean {
     val manager = BiometricManager.from(context)
     return manager.canAuthenticate(ALLOWED_BIOMETRICS) == BiometricManager.BIOMETRIC_SUCCESS
@@ -66,6 +72,8 @@ private fun launchBiometricPrompt(
     subtitle: String,
     negativeText: String,
     onSuccess: () -> Unit,
+    onNegativeButton: (() -> Unit)? = null,
+    onCancel: (() -> Unit)? = null,
     onError: (String) -> Unit
 ) {
     val executor = ContextCompat.getMainExecutor(activity)
@@ -80,10 +88,11 @@ private fun launchBiometricPrompt(
 
             override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
                 super.onAuthenticationError(errorCode, errString)
-                if (errorCode != BiometricPrompt.ERROR_NEGATIVE_BUTTON &&
-                    errorCode != BiometricPrompt.ERROR_USER_CANCELED
-                ) {
-                    onError(errString.toString())
+                when (errorCode) {
+                    BiometricPrompt.ERROR_NEGATIVE_BUTTON -> onNegativeButton?.invoke()
+                    BiometricPrompt.ERROR_USER_CANCELED,
+                    BiometricPrompt.ERROR_CANCELED -> onCancel?.invoke()
+                    else -> onError(errString.toString())
                 }
             }
         }
@@ -105,8 +114,8 @@ fun PinLockScreen(
     val language by viewModel.language.collectAsState()
     val isBiometricEnabled by viewModel.isBiometricEnabled.collectAsState()
     val context = LocalContext.current
-    val activity = context as? FragmentActivity
-    val biometricReady = remember(context, isBiometricEnabled) {
+    val activity = remember(context) { context.findFragmentActivity() }
+    val biometricReady = remember(context, isBiometricEnabled, activity) {
         isBiometricEnabled && activity != null && canUseBiometric(context)
     }
 
@@ -221,11 +230,14 @@ fun SettingsScreen(
     val isPinEnabled by viewModel.isPinEnabled.collectAsState()
     val isBiometricEnabled by viewModel.isBiometricEnabled.collectAsState()
     val context = LocalContext.current
+    val activity = remember(context) { context.findFragmentActivity() }
     val deviceSupportsBiometric = remember(context) { canUseBiometric(context) }
     val isVi = language == AppLanguage.VI
 
     var showPinSetupDialog by remember { mutableStateOf(false) }
     var showDisablePinDialog by remember { mutableStateOf(false) }
+    var showDisableBiometricPinDialog by remember { mutableStateOf(false) }
+    var biometricFeedback by remember { mutableStateOf<String?>(null) }
 
     Column(
         modifier = Modifier
@@ -381,7 +393,7 @@ fun SettingsScreen(
                         )
                         Text(
                             text = when {
-                                !deviceSupportsBiometric ->
+                                !deviceSupportsBiometric && !isBiometricEnabled ->
                                     if (isVi) "Thiết bị chưa thiết lập vân tay/khuôn mặt" else "No biometric enrolled on this device"
                                 !isPinEnabled ->
                                     if (isVi) "Bật mã PIN trước để kích hoạt sinh trắc học" else "Enable PIN lock first to use biometrics"
@@ -394,10 +406,92 @@ fun SettingsScreen(
                     }
                     Switch(
                         checked = isBiometricEnabled,
-                        enabled = isPinEnabled && deviceSupportsBiometric,
+                        enabled = isPinEnabled && (deviceSupportsBiometric || isBiometricEnabled),
                         onCheckedChange = { enabled ->
-                            viewModel.setBiometricEnabled(enabled)
+                            biometricFeedback = null
+                            if (enabled) {
+                                if (activity != null && canUseBiometric(context)) {
+                                    launchBiometricPrompt(
+                                        activity = activity,
+                                        title = if (isVi) "Xác thực để bật sinh trắc học" else "Verify to enable Biometric Login",
+                                        subtitle = if (isVi) "Xác nhận vân tay hoặc khuôn mặt để kích hoạt" else "Authenticate with fingerprint or face to turn on",
+                                        negativeText = if (isVi) "Hủy" else "Cancel",
+                                        onSuccess = {
+                                            biometricFeedback = null
+                                            viewModel.setBiometricEnabled(true)
+                                        },
+                                        onNegativeButton = {
+                                            biometricFeedback = if (isVi) {
+                                                "Đã hủy xác thực. Chưa bật đăng nhập sinh trắc học."
+                                            } else {
+                                                "Verification canceled. Biometric login was not enabled."
+                                            }
+                                        },
+                                        onCancel = {
+                                            biometricFeedback = if (isVi) {
+                                                "Đã hủy xác thực. Chưa bật đăng nhập sinh trắc học."
+                                            } else {
+                                                "Verification canceled. Biometric login was not enabled."
+                                            }
+                                        },
+                                        onError = { err ->
+                                            biometricFeedback = if (isVi) {
+                                                "Xác thực sinh trắc học thất bại: $err"
+                                            } else {
+                                                "Biometric authentication failed: $err"
+                                            }
+                                        }
+                                    )
+                                } else {
+                                    biometricFeedback = if (isVi) {
+                                        "Thiết bị không hỗ trợ hoặc chưa thiết lập sinh trắc học."
+                                    } else {
+                                        "Biometric authentication is unavailable on this device."
+                                    }
+                                }
+                            } else {
+                                if (activity != null && canUseBiometric(context)) {
+                                    launchBiometricPrompt(
+                                        activity = activity,
+                                        title = if (isVi) "Xác thực để tắt sinh trắc học" else "Verify to disable Biometric Login",
+                                        subtitle = if (isVi) "Xác nhận vân tay/khuôn mặt hoặc chọn Dùng mã PIN" else "Authenticate with biometrics or choose Use PIN",
+                                        negativeText = if (isVi) "Dùng mã PIN" else "Use PIN",
+                                        onSuccess = {
+                                            biometricFeedback = null
+                                            viewModel.setBiometricEnabled(false)
+                                        },
+                                        onNegativeButton = {
+                                            showDisableBiometricPinDialog = true
+                                        },
+                                        onCancel = {
+                                            biometricFeedback = if (isVi) {
+                                                "Đã hủy xác thực. Đăng nhập sinh trắc học vẫn đang bật."
+                                            } else {
+                                                "Verification canceled. Biometric login remains enabled."
+                                            }
+                                        },
+                                        onError = { err ->
+                                            biometricFeedback = if (isVi) {
+                                                "Xác thực sinh trắc học thất bại ($err). Vui lòng xác nhận bằng mã PIN."
+                                            } else {
+                                                "Biometric verification failed ($err). Please verify with your PIN."
+                                            }
+                                            showDisableBiometricPinDialog = true
+                                        }
+                                    )
+                                } else {
+                                    showDisableBiometricPinDialog = true
+                                }
+                            }
                         }
+                    )
+                }
+
+                biometricFeedback?.let { feedback ->
+                    Text(
+                        text = feedback,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.error
                     )
                 }
             }
@@ -450,12 +544,40 @@ fun SettingsScreen(
     }
 
     if (showDisablePinDialog) {
-        PinDisableDialog(
+        PinVerifyDialog(
+            title = if (isVi) "Nhập PIN hiện tại để tắt khóa" else "Enter current PIN to disable",
             isVi = isVi,
             onDismiss = { showDisablePinDialog = false },
-            onVerifyAndDisable = { pin ->
+            onVerify = { pin ->
                 val ok = viewModel.disablePinWithVerification(pin)
-                if (ok) showDisablePinDialog = false
+                if (ok) {
+                    biometricFeedback = null
+                    showDisablePinDialog = false
+                }
+                ok
+            }
+        )
+    }
+
+    if (showDisableBiometricPinDialog) {
+        PinVerifyDialog(
+            title = if (isVi) "Nhập mã PIN để tắt sinh trắc học" else "Enter PIN to disable Biometric Login",
+            isVi = isVi,
+            onDismiss = {
+                showDisableBiometricPinDialog = false
+                biometricFeedback = if (isVi) {
+                    "Đã hủy xác thực. Đăng nhập sinh trắc học vẫn đang bật."
+                } else {
+                    "Verification canceled. Biometric login remains enabled."
+                }
+            },
+            onVerify = { pin ->
+                val ok = viewModel.verifyPin(pin)
+                if (ok) {
+                    biometricFeedback = null
+                    viewModel.setBiometricEnabled(false)
+                    showDisableBiometricPinDialog = false
+                }
                 ok
             }
         )
@@ -534,17 +656,18 @@ private fun PinSetupDialog(
 }
 
 @Composable
-private fun PinDisableDialog(
+private fun PinVerifyDialog(
+    title: String,
     isVi: Boolean,
     onDismiss: () -> Unit,
-    onVerifyAndDisable: (String) -> Boolean
+    onVerify: (String) -> Boolean
 ) {
     var currentInput by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (isVi) "Nhập PIN hiện tại để tắt khóa" else "Enter current PIN to disable") },
+        title = { Text(title) },
         text = {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -562,7 +685,7 @@ private fun PinDisableDialog(
                             val next = currentInput + digit
                             currentInput = next
                             if (next.length == 4) {
-                                if (!onVerifyAndDisable(next)) {
+                                if (!onVerify(next)) {
                                     error = if (isVi) "Mã PIN không đúng." else "Incorrect PIN."
                                     currentInput = ""
                                 }
