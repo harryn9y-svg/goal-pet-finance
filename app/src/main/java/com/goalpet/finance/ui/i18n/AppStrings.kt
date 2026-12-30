@@ -390,7 +390,7 @@ val VietnameseStrings = AppStrings(
     dataPrivacyTitle = "Quyền riêng tư & Dữ liệu cục bộ",
     dataPrivacyDesc = "Toàn bộ số dư, mục tiêu và giao dịch được lưu trữ hoàn toàn trên thiết bị của bạn (Local-first) và do bạn tự khai báo. Ứng dụng không kết nối API ngân hàng hay chứng khoán.",
     appInfoTitle = "Thông tin ứng dụng",
-    appVersionLabel = "Phiên bản: GoalPet Finance v1.1.0",
+    appVersionLabel = "Phiên bản: GoalPet Finance v1.2.0",
 
     isEnglish = false,
 
@@ -634,7 +634,7 @@ val EnglishStrings = AppStrings(
     dataPrivacyTitle = "Privacy & Local-first Data",
     dataPrivacyDesc = "All balances, goals, and transactions are stored locally on your device and self-reported by you. No bank or brokerage API integration.",
     appInfoTitle = "About App",
-    appVersionLabel = "Version: GoalPet Finance v1.1.0",
+    appVersionLabel = "Version: GoalPet Finance v1.2.0",
 
     isEnglish = true,
 

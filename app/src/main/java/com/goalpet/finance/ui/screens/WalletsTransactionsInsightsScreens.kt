@@ -746,6 +746,7 @@ fun InsightsScreen(
 fun AddTransactionScreen(
     viewModel: FinanceViewModel,
     editTxId: String? = null,
+    autoStartVoice: Boolean = false,
     onDismiss: () -> Unit
 ) {
     val s = LocalAppStrings.current
@@ -873,6 +874,14 @@ fun AddTransactionScreen(
             } else {
                 "Thiết bị chưa cài đặt dịch vụ nhận diện giọng nói."
             }
+        }
+    }
+
+    var didAutoStartVoice by remember(autoStartVoice) { mutableStateOf(false) }
+    LaunchedEffect(autoStartVoice) {
+        if (autoStartVoice && !isEditMode && !didAutoStartVoice) {
+            didAutoStartVoice = true
+            launchSpeech(append = false)
         }
     }
 

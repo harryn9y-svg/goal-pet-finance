@@ -36,6 +36,10 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.goalpet.finance.MainActivity
+import com.goalpet.finance.WidgetLaunchRequest
+import com.goalpet.finance.widget.WidgetUpdater
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import com.goalpet.finance.data.AppThemeMode
 import com.goalpet.finance.data.local.PetSpecies
 import com.goalpet.finance.data.local.TransactionType
@@ -75,7 +79,11 @@ import java.time.ZoneId
 private data class BottomTab(val route: String, val label: String, val iconType: AppIconType)
 
 @Composable
-fun GoalPetApp(viewModel: FinanceViewModel = viewModel()) {
+fun GoalPetApp(
+    viewModel: FinanceViewModel = viewModel(),
+    widgetLaunchRequestFlow: StateFlow<WidgetLaunchRequest?> = remember { MutableStateFlow(null) },
+    onConsumeWidgetRequest: () -> Unit = {}
+) {
     val language by viewModel.language.collectAsState()
     val currency by viewModel.currency.collectAsState()
     val themeMode by viewModel.themeMode.collectAsState()
@@ -199,6 +207,29 @@ fun GoalPetApp(viewModel: FinanceViewModel = viewModel()) {
                 viewModel.events.collect { message ->
                     snackbarHostState.showSnackbar(message)
                 }
+            }
+
+            val pendingWidgetRequest by widgetLaunchRequestFlow.collectAsState()
+            LaunchedEffect(pendingWidgetRequest?.token) {
+                val req = pendingWidgetRequest ?: return@LaunchedEffect
+                when (req.action) {
+                    WidgetUpdater.ACTION_QUICK_VOICE -> {
+                        navController.navigate("add_tx?autoVoice=true") { launchSingleTop = true }
+                    }
+                    WidgetUpdater.ACTION_QUICK_ADD -> {
+                        navController.navigate("add_tx") { launchSingleTop = true }
+                    }
+                    WidgetUpdater.ACTION_OPEN_GOAL -> {
+                        val targetId = req.goalId
+                        if (!targetId.isNullOrBlank()) {
+                            navController.navigate("goal/$targetId") { launchSingleTop = true }
+                        }
+                    }
+                    WidgetUpdater.ACTION_OPEN_HOME -> {
+                        navController.navigate("goals") { launchSingleTop = true }
+                    }
+                }
+                onConsumeWidgetRequest()
             }
 
             Scaffold(
@@ -416,19 +447,25 @@ fun GoalPetApp(viewModel: FinanceViewModel = viewModel()) {
                             )
                         }
                         composable(
-                            route = "add_tx?editTxId={editTxId}",
+                            route = "add_tx?editTxId={editTxId}&autoVoice={autoVoice}",
                             arguments = listOf(
                                 navArgument("editTxId") {
                                     type = NavType.StringType
                                     nullable = true
                                     defaultValue = null
+                                },
+                                navArgument("autoVoice") {
+                                    type = NavType.BoolType
+                                    defaultValue = false
                                 }
                             )
                         ) { entry ->
                             val editTxId = entry.arguments?.getString("editTxId")
+                            val autoVoice = entry.arguments?.getBoolean("autoVoice") ?: false
                             AddTransactionScreen(
                                 viewModel = viewModel,
                                 editTxId = editTxId,
+                                autoStartVoice = autoVoice,
                                 onDismiss = { navController.popBackStack() }
                             )
                         }

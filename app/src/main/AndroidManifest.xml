@@ -15,12 +15,39 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
+            android:launchMode="singleTop"
             android:theme="@style/Theme.GoalPetFinance">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Home Screen Widget 1: Quick Voice 1-tap -->
+        <receiver
+            android:name=".widget.QuickVoiceWidgetProvider"
+            android:exported="false"
+            android:label="@string/widget_quick_voice_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_quick_voice_info" />
+        </receiver>
+
+        <!-- Home Screen Widget 2: GoalPet Companion (Hamster + Progress + Quick Actions) -->
+        <receiver
+            android:name=".widget.GoalCompanionWidgetProvider"
+            android:exported="false"
+            android:label="@string/widget_companion_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_goal_companion_info" />
+        </receiver>
     </application>
 
 </manifest>

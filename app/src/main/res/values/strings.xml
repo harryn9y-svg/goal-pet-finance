@@ -1,3 +1,7 @@
 <resources>
     <string name="app_name">GoalPet Finance</string>
+    <string name="widget_quick_voice_label">GoalPet • Đọc nhanh</string>
+    <string name="widget_quick_voice_desc">Chạm 1 lần để đọc nhanh 1 món hoặc cả danh sách chi tiêu bằng giọng nói.</string>
+    <string name="widget_companion_label">GoalPet • Mục tiêu &amp; Hamster</string>
+    <string name="widget_companion_desc">Theo dõi tiến độ mục tiêu tiết kiệm, bé Hamster đồng hành và nút ghi nhanh ngay trên màn hình chính.</string>
 </resources>
