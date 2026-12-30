@@ -850,29 +850,52 @@ fun AddTransactionScreen(
         }
     }
 
+    fun findMainActivity(ctx: android.content.Context): com.goalpet.finance.MainActivity? {
+        var current: android.content.Context? = ctx
+        while (current is android.content.ContextWrapper) {
+            if (current is com.goalpet.finance.MainActivity) return current
+            current = current.baseContext
+        }
+        return current as? com.goalpet.finance.MainActivity
+    }
+
     fun launchSpeech(append: Boolean) {
         voiceError = null
         appendNextVoice = append
+        val langTag = if (s.isEnglish) "en-US" else "vi-VN"
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            val langTag = if (s.isEnglish) "en-US" else "vi-VN"
+            putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, context.packageName)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, langTag)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, langTag)
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
             putExtra(
                 RecognizerIntent.EXTRA_PROMPT,
                 if (s.isEnglish) "Say 1 item or a list: \"coffee 5, lunch 12, gas 40\""
                 else "Đọc 1 món hoặc cả list: \"ăn sáng 35 nghìn, cà phê 45 nghìn, xăng 80 nghìn\""
             )
         }
+        val mainActivity = findMainActivity(context)
         try {
-            (context as? com.goalpet.finance.MainActivity)?.suppressNextAutoLock = true
+            val canResolve = intent.resolveActivity(context.packageManager) != null
+            if (!canResolve) {
+                appendNextVoice = false
+                voiceError = if (s.isEnglish) {
+                    "Speech recognition app (Google / Speech Services) is not installed on this device."
+                } else {
+                    "Thiết bị chưa cài đặt hoặc chưa bật dịch vụ nhận diện giọng nói (Google)."
+                }
+                return
+            }
+            mainActivity?.suppressNextAutoLock = true
             voiceLauncher.launch(intent)
-        } catch (_: ActivityNotFoundException) {
-            (context as? com.goalpet.finance.MainActivity)?.suppressNextAutoLock = false
+        } catch (e: Throwable) {
+            mainActivity?.suppressNextAutoLock = false
             appendNextVoice = false
             voiceError = if (s.isEnglish) {
-                "Speech recognition is not available on this device."
+                "Unable to start voice input (${e.javaClass.simpleName}). You can type directly above."
             } else {
-                "Thiết bị chưa cài đặt dịch vụ nhận diện giọng nói."
+                "Không thể mở micro nhận diện giọng nói (${e.javaClass.simpleName}). Bạn có thể gõ trực tiếp ở ô trên."
             }
         }
     }
@@ -881,6 +904,7 @@ fun AddTransactionScreen(
     LaunchedEffect(autoStartVoice) {
         if (autoStartVoice && !isEditMode && !didAutoStartVoice) {
             didAutoStartVoice = true
+            kotlinx.coroutines.delay(180)
             launchSpeech(append = false)
         }
     }
@@ -934,10 +958,8 @@ fun AddTransactionScreen(
                             modifier = Modifier.weight(1f)
                         )
                         Surface(
-                            modifier = Modifier
-                                .size(52.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                                .clickable { launchSpeech(append = false) },
+                            onClick = { launchSpeech(append = false) },
+                            modifier = Modifier.size(52.dp),
                             color = MaterialTheme.colorScheme.primaryContainer,
                             shape = RoundedCornerShape(14.dp)
                         ) {

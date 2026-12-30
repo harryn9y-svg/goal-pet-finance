@@ -210,23 +210,26 @@ fun GoalPetApp(
             }
 
             val pendingWidgetRequest by widgetLaunchRequestFlow.collectAsState()
-            LaunchedEffect(pendingWidgetRequest?.token) {
+            LaunchedEffect(pendingWidgetRequest?.token, backStackEntry != null) {
                 val req = pendingWidgetRequest ?: return@LaunchedEffect
-                when (req.action) {
-                    WidgetUpdater.ACTION_QUICK_VOICE -> {
-                        navController.navigate("add_tx?autoVoice=true") { launchSingleTop = true }
-                    }
-                    WidgetUpdater.ACTION_QUICK_ADD -> {
-                        navController.navigate("add_tx") { launchSingleTop = true }
-                    }
-                    WidgetUpdater.ACTION_OPEN_GOAL -> {
-                        val targetId = req.goalId
-                        if (!targetId.isNullOrBlank()) {
-                            navController.navigate("goal/$targetId") { launchSingleTop = true }
+                if (backStackEntry == null) return@LaunchedEffect
+                runCatching {
+                    when (req.action) {
+                        WidgetUpdater.ACTION_QUICK_VOICE -> {
+                            navController.navigate("add_tx?autoVoice=true") { launchSingleTop = true }
                         }
-                    }
-                    WidgetUpdater.ACTION_OPEN_HOME -> {
-                        navController.navigate("goals") { launchSingleTop = true }
+                        WidgetUpdater.ACTION_QUICK_ADD -> {
+                            navController.navigate("add_tx") { launchSingleTop = true }
+                        }
+                        WidgetUpdater.ACTION_OPEN_GOAL -> {
+                            val targetId = req.goalId
+                            if (!targetId.isNullOrBlank()) {
+                                navController.navigate("goal/$targetId") { launchSingleTop = true }
+                            }
+                        }
+                        WidgetUpdater.ACTION_OPEN_HOME -> {
+                            navController.navigate("goals") { launchSingleTop = true }
+                        }
                     }
                 }
                 onConsumeWidgetRequest()
