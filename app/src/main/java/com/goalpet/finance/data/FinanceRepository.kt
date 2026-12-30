@@ -755,6 +755,43 @@ class FinanceRepository(private val db: AppDatabase) {
         return LedgerResult.Success(if (hidden) "Đã ẩn danh mục." else "Đã hiện lại danh mục.")
     }
 
+    suspend fun updateCategory(
+        id: String,
+        groupName: String,
+        detailName: String
+    ): LedgerResult {
+        val cleanGroup = groupName.trim()
+        val cleanDetail = detailName.trim()
+        if (cleanGroup.isEmpty() || cleanDetail.isEmpty()) {
+            return LedgerResult.Error("Vui lòng nhập đầy đủ nhóm và tên danh mục.")
+        }
+        return db.withTransaction {
+            val all = categoryDao.getAllSync()
+            val target = all.find { it.id == id }
+                ?: return@withTransaction LedgerResult.Error("Không tìm thấy danh mục.")
+            val duplicate = all.any {
+                it.id != id &&
+                    it.isIncome == target.isIncome &&
+                    it.groupName.equals(cleanGroup, ignoreCase = true) &&
+                    it.detailName.equals(cleanDetail, ignoreCase = true)
+            }
+            if (duplicate) {
+                return@withTransaction LedgerResult.Error("Danh mục \"$cleanDetail\" đã tồn tại.")
+            }
+            categoryDao.updateCategory(id, cleanGroup, cleanDetail)
+            LedgerResult.Success("Đã cập nhật danh mục \"$cleanDetail\".")
+        }
+    }
+
+    suspend fun deleteCategory(id: String): LedgerResult {
+        return db.withTransaction {
+            val target = categoryDao.getAllSync().find { it.id == id }
+                ?: return@withTransaction LedgerResult.Error("Không tìm thấy danh mục.")
+            categoryDao.deleteById(id)
+            LedgerResult.Success("Đã xóa danh mục \"${target.detailName}\".")
+        }
+    }
+
     /**
      * Sets opening balances during Onboarding without recording fake Income transactions.
      * Allowed only when the ledger has 0 transactions.

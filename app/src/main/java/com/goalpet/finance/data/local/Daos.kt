@@ -151,6 +151,9 @@ interface CategoryDao {
     @Query("UPDATE categories SET isHidden = :hidden WHERE id = :id")
     suspend fun setHidden(id: String, hidden: Boolean)
 
+    @Query("UPDATE categories SET groupName = :groupName, detailName = :detailName WHERE id = :id")
+    suspend fun updateCategory(id: String, groupName: String, detailName: String)
+
     @Query("DELETE FROM categories WHERE id = :id")
     suspend fun deleteById(id: String)
 

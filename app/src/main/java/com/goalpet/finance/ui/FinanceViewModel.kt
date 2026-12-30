@@ -585,6 +585,14 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
         handle(repo.toggleHideCategory(id, hidden))
     }
 
+    fun updateCategory(id: String, groupName: String, detailName: String) = viewModelScope.launch {
+        handle(repo.updateCategory(id, groupName, detailName))
+    }
+
+    fun deleteCategory(id: String) = viewModelScope.launch {
+        handle(repo.deleteCategory(id))
+    }
+
     // --- Recurring Transactions ---
     fun addRecurring(
         type: TransactionType,

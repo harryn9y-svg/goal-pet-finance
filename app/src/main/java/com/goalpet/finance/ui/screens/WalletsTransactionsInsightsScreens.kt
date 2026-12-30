@@ -806,8 +806,8 @@ fun AddTransactionScreen(
         }
     }
 
-    val parsedList = remember(quickInput, activeWallets) {
-        com.goalpet.finance.domain.parseQuickTransactionList(quickInput, activeWallets)
+    val parsedList = remember(quickInput, activeWallets, dbCategories) {
+        com.goalpet.finance.domain.parseQuickTransactionList(quickInput, activeWallets, dbCategories)
     }
     val parsed = parsedList.firstOrNull()
     val isBatchMode = parsedList.size >= 2
@@ -824,7 +824,7 @@ fun AddTransactionScreen(
     fun applyQuickInput(input: String) {
         quickInput = input
         voiceError = null
-        val list = com.goalpet.finance.domain.parseQuickTransactionList(input, activeWallets)
+        val list = com.goalpet.finance.domain.parseQuickTransactionList(input, activeWallets, dbCategories)
         if (list.size == 1) {
             val p = list.first()
             txType = p.type
@@ -1252,6 +1252,11 @@ fun AddTransactionScreen(
                         )
                     }
                 }
+                Text(
+                    text = if (s.isEnglish) "Category (Level 1)" else "Danh mục cấp 1 (Nhóm chi tiêu):",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
                 Row(
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -1266,6 +1271,31 @@ fun AddTransactionScreen(
                             },
                             label = { Text(g) }
                         )
+                    }
+                }
+                val level2Details = remember(dbCategories, categoryGroup) {
+                    dbCategories
+                        .filter { !it.isIncome && it.groupName == categoryGroup }
+                        .map { it.detailName }
+                        .distinct()
+                }
+                if (level2Details.isNotEmpty()) {
+                    Text(
+                        text = if (s.isEnglish) "Sub-category (Level 2)" else "Danh mục cấp 2 (Chi tiết):",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        level2Details.forEach { det ->
+                            FilterChip(
+                                selected = categoryDetail.equals(det, ignoreCase = true),
+                                onClick = { categoryDetail = det },
+                                label = { Text(det) }
+                            )
+                        }
                     }
                 }
                 OutlinedTextField(

@@ -272,6 +272,42 @@ class FinanceDomainTest {
     }
 
     @Test
+    fun quickParser_ignoresDigitsInsideProductNamesAndMatchesCustomLevel2Categories() {
+        val ps2List = com.goalpet.finance.domain.parseQuickTransactionList("mua ps2 giá 5 nghìn")
+        assertEquals(1, ps2List.size)
+        val ps2 = ps2List.first()
+        assertEquals(5_000L, ps2.amount)
+        assertEquals("Khác", ps2.categoryGroup)
+        assertEquals("Mua ps2", ps2.categoryDetail)
+
+        val iphoneList = com.goalpet.finance.domain.parseQuickTransactionList("mua iphone 15 giá 20 triệu")
+        assertEquals(1, iphoneList.size)
+        assertEquals(20_000_000L, iphoneList.first().amount)
+        assertEquals("Mua iphone 15", iphoneList.first().categoryDetail)
+
+        val qtyList = com.goalpet.finance.domain.parseQuickTransactionList("bánh mì 2 cái 30k")
+        assertEquals(1, qtyList.size)
+        assertEquals(30_000L, qtyList.first().amount)
+
+        val customCats = listOf(
+            com.goalpet.finance.data.local.CategoryEntity(
+                id = "cat_pet_1",
+                groupName = "Thú cưng",
+                detailName = "Hamster",
+                isIncome = false,
+                isHidden = false,
+                sortOrder = 0
+            )
+        )
+        val matchedCustom = parseQuickTransaction("mua hamster hết 1 triệu 2", categories = customCats)
+        assertNotNull(matchedCustom)
+        assertEquals(1_200_000L, matchedCustom!!.amount)
+        assertEquals("Thú cưng", matchedCustom.categoryGroup)
+        assertEquals("Hamster", matchedCustom.categoryDetail)
+        assertFalse(matchedCustom.isUncertain)
+    }
+
+    @Test
     fun pinHashing_isDeterministicWithSameSaltAndDiffersOtherwise() {
         val h1 = com.goalpet.finance.data.AppPreferences.hashPin("1234", "saltA")
         val h2 = com.goalpet.finance.data.AppPreferences.hashPin("1234", "saltA")

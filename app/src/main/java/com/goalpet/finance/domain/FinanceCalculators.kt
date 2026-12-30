@@ -141,19 +141,20 @@ data class ParsedQuickTransaction(
     val isPlanned: Boolean = true
 )
 
-private val HALF_MILLION_REGEX = Regex("""(\d+)\s*(?:tr|triệu|trieu)\s*(?:rưỡi|ruoi)""", RegexOption.IGNORE_CASE)
-private val HALF_THOUSAND_REGEX = Regex("""(\d+)\s*(?:k|nghìn|nghin|ngàn|ngan)\s*(?:rưỡi|ruoi)""", RegexOption.IGNORE_CASE)
+private val HALF_MILLION_REGEX = Regex("""(?<![\p{L}\d])(\d+)\s*(?:tr|triệu|trieu)\s*(?:rưỡi|ruoi)""", RegexOption.IGNORE_CASE)
+private val HALF_THOUSAND_REGEX = Regex("""(?<![\p{L}\d])(\d+)\s*(?:k|nghìn|nghin|ngàn|ngan)\s*(?:rưỡi|ruoi)""", RegexOption.IGNORE_CASE)
 private val COMPOUND_MILLION_REGEX = Regex(
-    """(\d+)\s*(?:tr|triệu|trieu)\s*(\d{1,3})(?!\d|[.,]\d|\s*(?:tr|triệu|trieu))(?:\s*(k|nghìn|nghin|ngàn|ngan))?""",
+    """(?<![\p{L}\d])(\d+)\s*(?:tr|triệu|trieu)\s*(\d{1,3})(?!\d|[.,]\d|\s*(?:tr|triệu|trieu))(?:\s*(k|nghìn|nghin|ngàn|ngan))?""",
     RegexOption.IGNORE_CASE
 )
 private val COMPOUND_THOUSAND_REGEX = Regex(
-    """(\d+)\s*(?:k|nghìn|nghin|ngàn|ngan)\s*(\d{1,3})(?!\d|[.,]\d|\s*(?:tr|triệu|trieu|k|nghìn|nghin|ngàn|ngan))(?:\s*(?:đồng|dong|đ|d))?""",
+    """(?<![\p{L}\d])(\d+)\s*(?:k|nghìn|nghin|ngàn|ngan)\s*(\d{1,3})(?!\d|[.,]\d|\s*(?:tr|triệu|trieu|k|nghìn|nghin|ngàn|ngan))(?:\s*(?:đồng|dong|đ|d))?""",
     RegexOption.IGNORE_CASE
 )
 private val THOUSANDS_SEPARATED_REGEX = Regex("""^\d{1,3}(?:[.,]\d{3})+$""")
+private val BARE_SMALL_INT_REGEX = Regex("""^\d{1,3}$""")
 private val AMOUNT_REGEX = Regex(
-    """(\d{1,3}(?:[.,]\d{3})+|\d+(?:[.,]\d+)?)\s*(tr|triệu|trieu|k|nghìn|nghin|ngàn|ngan|vnđ|vnd|đồng|dong|đ|d)?""",
+    """(?<![\p{L}\d])(\d{1,3}(?:[.,]\d{3})+|\d+(?:[.,]\d+)?)\s*(tr|triệu|trieu|k|nghìn|nghin|ngàn|ngan|vnđ|vnd|đồng|dong|đ|d)?(?![\p{L}\d])""",
     RegexOption.IGNORE_CASE
 )
 
@@ -208,38 +209,48 @@ private fun parseAmountFromLower(lower: String): Long? {
             return (major * 1_000L + extra).takeIf { it > 0L }
         }
     }
-    return AMOUNT_REGEX.find(lower)?.let { match ->
-        val rawNum = match.groupValues[1]
-        val unit = match.groupValues[2].lowercase(Locale.ROOT)
-        val multiplier = when (unit) {
-            "tr", "triệu", "trieu" -> 1_000_000.0
-            "k", "nghìn", "nghin", "ngàn", "ngan" -> 1_000.0
-            else -> 1.0
-        }
-        val base = if (THOUSANDS_SEPARATED_REGEX.matches(rawNum)) {
-            // e.g. "15.000", "15,000", "1.500.000" from Vietnamese Speech-to-Text
-            rawNum.replace(".", "").replace(",", "").toDoubleOrNull()
-        } else {
-            rawNum.replace(',', '.').toDoubleOrNull()
-        } ?: return@let null
-        (base * multiplier).roundToLong().takeIf { v -> v > 0L }
+    val allMatches = AMOUNT_REGEX.findAll(lower).toList()
+    if (allMatches.isEmpty()) return null
+    val chosen = allMatches.firstOrNull { m ->
+        m.groupValues[2].isNotEmpty() || THOUSANDS_SEPARATED_REGEX.matches(m.groupValues[1]) || m.groupValues[1].length >= 4
+    } ?: allMatches.first()
+
+    val rawNum = chosen.groupValues[1]
+    val unit = chosen.groupValues[2].lowercase(Locale.ROOT)
+    val multiplier = when (unit) {
+        "tr", "triệu", "trieu" -> 1_000_000.0
+        "k", "nghìn", "nghin", "ngàn", "ngan" -> 1_000.0
+        else -> 1.0
     }
+    val base = if (THOUSANDS_SEPARATED_REGEX.matches(rawNum)) {
+        // e.g. "15.000", "15,000", "1.500.000" from Vietnamese Speech-to-Text
+        rawNum.replace(".", "").replace(",", "").toDoubleOrNull()
+    } else {
+        rawNum.replace(',', '.').toDoubleOrNull()
+    } ?: return null
+    return (base * multiplier).roundToLong().takeIf { v -> v > 0L }
 }
 
 private fun extractFallbackDetail(trimmed: String): String {
-    val withoutAmount = trimmed
-        .replace(SEGMENT_AMOUNT_ANCHOR_REGEX, " ")
+    val allAnchors = SEGMENT_AMOUNT_ANCHOR_REGEX.findAll(trimmed).toList()
+    val hasStrongAnchor = allAnchors.any { !BARE_SMALL_INT_REGEX.matches(it.value.trim()) }
+    var withoutAmount = trimmed
+    for (anchor in allAnchors.asReversed()) {
+        if (hasStrongAnchor && BARE_SMALL_INT_REGEX.matches(anchor.value.trim())) continue
+        withoutAmount = withoutAmount.removeRange(anchor.range)
+    }
+    val cleaned = withoutAmount
         .replace(
             Regex(
-                """\b(hết|het|mất|mat|giá|gia|khoảng|khoang|tầm|tam|ngoài dự kiến|ngoai du kien|ngoài dự tính|ngoai du tinh|phát sinh|phat sinh|đột xuất|dot xuat|đã dự tính|da du tinh|trong dự tính|trong du tinh|unexpected|unplanned|planned)\b""",
+                """(?<![\p{L}\d])(hết|het|mất|mat|giá|gia|khoảng|khoang|tầm|tam|ngoài dự kiến|ngoai du kien|ngoài dự tính|ngoai du tinh|phát sinh|phat sinh|đột xuất|dot xuat|đã dự tính|da du tinh|trong dự tính|trong du tinh|unexpected|unplanned|planned)(?![\p{L}\d])""",
                 RegexOption.IGNORE_CASE
             ),
             " "
         )
         .replace(Regex("""\s+"""), " ")
         .trim(' ', ',', ';', '.', '-', '•')
-    if (withoutAmount.isBlank()) return ""
-    return withoutAmount.replaceFirstChar { ch ->
+    if (cleaned.isBlank()) return ""
+    return cleaned.replaceFirstChar { ch ->
         if (ch.isLowerCase()) ch.titlecase(Locale("vi", "VN")) else ch.toString()
     }
 }
@@ -283,7 +294,8 @@ private fun detectTransferSubWallet(
 
 fun parseQuickTransaction(
     rawInput: String,
-    wallets: List<com.goalpet.finance.data.local.WalletEntity> = emptyList()
+    wallets: List<com.goalpet.finance.data.local.WalletEntity> = emptyList(),
+    categories: List<com.goalpet.finance.data.local.CategoryEntity> = emptyList()
 ): ParsedQuickTransaction? {
     val trimmed = rawInput.trim()
     if (trimmed.isEmpty()) return null
@@ -359,7 +371,16 @@ fun parseQuickTransaction(
         "dot xuat", "bat ngo", "unexpected", "unplanned"
     ).any { normalized.contains(it) }
 
-    val matchedCategory: Pair<String, String>? = when {
+    val customMatchedCategory: Pair<String, String>? = categories
+        .filter { !it.isIncome && !it.isHidden && it.detailName.trim().length >= 2 }
+        .sortedByDescending { it.detailName.length }
+        .firstOrNull { cat ->
+            val normDetail = normalizeVi(cat.detailName).trim()
+            normDetail.length >= 2 && normalized.contains(normDetail)
+        }
+        ?.let { it.groupName.ifBlank { "Khác" } to it.detailName }
+
+    val matchedCategory: Pair<String, String>? = customMatchedCategory ?: when {
         lower.contains("ăn sáng") || lower.contains("an sang") || lower.contains("breakfast") -> "Ăn uống" to "Ăn sáng"
         lower.contains("ăn trưa") || lower.contains("an trua") || lower.contains("lunch") -> "Ăn uống" to "Ăn trưa"
         lower.contains("ăn tối") || lower.contains("an toi") || lower.contains("dinner") -> "Ăn uống" to "Ăn tối"
@@ -398,7 +419,7 @@ fun parseQuickTransaction(
 }
 
 private val SEGMENT_AMOUNT_ANCHOR_REGEX = Regex(
-    """(?:\d+\s*(?:tr|triệu|trieu)\s*(?:rưỡi|ruoi)|\d+\s*(?:k|nghìn|nghin|ngàn|ngan)\s*(?:rưỡi|ruoi)|\d+\s*(?:tr|triệu|trieu)\s*\d{1,3}(?!\d|[.,]\d|\s*(?:tr|triệu|trieu))(?:\s*(?:k|nghìn|nghin|ngàn|ngan))?|\d+\s*(?:k|nghìn|nghin|ngàn|ngan)\s*\d{1,3}(?!\d|[.,]\d|\s*(?:tr|triệu|trieu|k|nghìn|nghin|ngàn|ngan))(?:\s*(?:đồng|dong|đ|d))?|(?:\d{1,3}(?:[.,]\d{3})+|\d+(?:[.,]\d+)?)\s*(?:tr|triệu|trieu|k|nghìn|nghin|ngàn|ngan|vnđ|vnd|đồng|dong|đ|d)?)""",
+    """(?<![\p{L}\d])(?:\d+\s*(?:tr|triệu|trieu)\s*(?:rưỡi|ruoi)|\d+\s*(?:k|nghìn|nghin|ngàn|ngan)\s*(?:rưỡi|ruoi)|\d+\s*(?:tr|triệu|trieu)\s*\d{1,3}(?!\d|[.,]\d|\s*(?:tr|triệu|trieu))(?:\s*(?:k|nghìn|nghin|ngàn|ngan))?|\d+\s*(?:k|nghìn|nghin|ngàn|ngan)\s*\d{1,3}(?!\d|[.,]\d|\s*(?:tr|triệu|trieu|k|nghìn|nghin|ngàn|ngan))(?:\s*(?:đồng|dong|đ|d))?|(?:\d{1,3}(?:[.,]\d{3})+|\d+(?:[.,]\d+)?)\s*(?:tr|triệu|trieu|k|nghìn|nghin|ngàn|ngan|vnđ|vnd|đồng|dong|đ|d)?)(?![\p{L}\d])""",
     RegexOption.IGNORE_CASE
 )
 
@@ -414,7 +435,8 @@ private val LEADING_CONNECTOR_REGEX = Regex(
  */
 fun parseQuickTransactionList(
     rawInput: String,
-    wallets: List<com.goalpet.finance.data.local.WalletEntity> = emptyList()
+    wallets: List<com.goalpet.finance.data.local.WalletEntity> = emptyList(),
+    categories: List<com.goalpet.finance.data.local.CategoryEntity> = emptyList()
 ): List<ParsedQuickTransaction> {
     val trimmed = rawInput.trim()
     if (trimmed.isEmpty()) return emptyList()
@@ -426,9 +448,11 @@ fun parseQuickTransactionList(
 
     val results = mutableListOf<ParsedQuickTransaction>()
     for (chunk in explicitChunks) {
-        val matches = SEGMENT_AMOUNT_ANCHOR_REGEX.findAll(chunk).toList()
+        val rawMatches = SEGMENT_AMOUNT_ANCHOR_REGEX.findAll(chunk).toList()
+        val strongMatches = rawMatches.filter { !BARE_SMALL_INT_REGEX.matches(it.value.trim()) }
+        val matches = if (strongMatches.isNotEmpty()) strongMatches else rawMatches
         if (matches.size <= 1) {
-            parseQuickTransaction(chunk, wallets)?.let { results.add(it) }
+            parseQuickTransaction(chunk, wallets, categories)?.let { results.add(it) }
             continue
         }
         var cursor = 0
@@ -437,7 +461,7 @@ fun parseQuickTransactionList(
             val rawSegment = chunk.substring(cursor, end).trim()
             val cleaned = rawSegment.replace(LEADING_CONNECTOR_REGEX, "").trim()
             if (cleaned.isNotEmpty()) {
-                parseQuickTransaction(cleaned, wallets)?.let { results.add(it) }
+                parseQuickTransaction(cleaned, wallets, categories)?.let { results.add(it) }
             }
             cursor = end
         }

@@ -47,10 +47,14 @@ fun CategoryManagementScreen(
     isVi: Boolean,
     onBack: () -> Unit,
     onAddCategory: (group: String, detail: String, isIncome: Boolean) -> Unit,
+    onUpdateCategory: (id: String, group: String, detail: String) -> Unit,
+    onDeleteCategory: (id: String) -> Unit,
     onToggleHide: (id: String, hidden: Boolean) -> Unit
 ) {
     var selectedIsIncome by remember { mutableStateOf(false) }
     var showAddDialog by remember { mutableStateOf(false) }
+    var editingCategory by remember { mutableStateOf<CategoryEntity?>(null) }
+    var deletingCategory by remember { mutableStateOf<CategoryEntity?>(null) }
 
     val expenseGroups = remember(categories) {
         categories
@@ -136,9 +140,9 @@ fun CategoryManagementScreen(
 
         Text(
             text = if (isVi) {
-                "Bật/tắt để hiển thị hoặc ẩn danh mục khi nhập giao dịch."
+                "Bật/tắt để hiển thị, hoặc Sửa / Xóa danh mục (giao dịch cũ vẫn được giữ nguyên)."
             } else {
-                "Toggle to show or hide categories when logging transactions."
+                "Toggle visibility, or Edit / Delete categories (past transactions remain intact)."
             },
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -194,6 +198,8 @@ fun CategoryManagementScreen(
                                         subtitle = null,
                                         isHidden = cat.isHidden,
                                         isVi = isVi,
+                                        onEdit = { editingCategory = cat },
+                                        onDelete = { deletingCategory = cat },
                                         onToggleHide = { hidden -> onToggleHide(cat.id, hidden) }
                                     )
                                     if (idx < itemsInGroup.lastIndex) {
@@ -233,6 +239,8 @@ fun CategoryManagementScreen(
                                 subtitle = cat.groupName.takeIf { it.isNotBlank() && it != cat.detailName },
                                 isHidden = cat.isHidden,
                                 isVi = isVi,
+                                onEdit = { editingCategory = cat },
+                                onDelete = { deletingCategory = cat },
                                 onToggleHide = { hidden -> onToggleHide(cat.id, hidden) }
                             )
                         }
@@ -251,6 +259,48 @@ fun CategoryManagementScreen(
             onConfirm = { group, detail, isIncome ->
                 onAddCategory(group, detail, isIncome)
                 showAddDialog = false
+            }
+        )
+    }
+
+    editingCategory?.let { cat ->
+        EditCategoryDialog(
+            category = cat,
+            existingExpenseGroups = existingExpenseGroupNames,
+            isVi = isVi,
+            onDismiss = { editingCategory = null },
+            onConfirm = { newGroup, newDetail ->
+                onUpdateCategory(cat.id, newGroup, newDetail)
+                editingCategory = null
+            }
+        )
+    }
+
+    deletingCategory?.let { cat ->
+        AlertDialog(
+            onDismissRequest = { deletingCategory = null },
+            title = { Text(if (isVi) "Xóa danh mục?" else "Delete category?") },
+            text = {
+                Text(
+                    if (isVi) {
+                        "Xóa \"${cat.detailName}\" (${cat.groupName})? Các giao dịch đã ghi nhận trước đây sẽ không bị ảnh hưởng."
+                    } else {
+                        "Delete \"${cat.detailName}\" (${cat.groupName})? Existing transactions will not be affected."
+                    }
+                )
+            },
+            confirmButton = {
+                Button(onClick = {
+                    onDeleteCategory(cat.id)
+                    deletingCategory = null
+                }) {
+                    Text(if (isVi) "Xóa" else "Delete")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { deletingCategory = null }) {
+                    Text(if (isVi) "Hủy" else "Cancel")
+                }
             }
         )
     }
@@ -291,19 +341,21 @@ private fun CategoryToggleRow(
     subtitle: String?,
     isHidden: Boolean,
     isVi: Boolean,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
     onToggleHide: (hidden: Boolean) -> Unit
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 10.dp),
+            .padding(horizontal = 14.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(
             modifier = Modifier
                 .weight(1f)
-                .padding(end = 12.dp),
+                .padding(end = 8.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             Text(
@@ -332,11 +384,114 @@ private fun CategoryToggleRow(
                 )
             }
         }
-        Switch(
-            checked = !isHidden,
-            onCheckedChange = { visible -> onToggleHide(!visible) }
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            TextButton(
+                onClick = onEdit,
+                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
+            ) {
+                Text(if (isVi) "Sửa" else "Edit", style = MaterialTheme.typography.labelMedium)
+            }
+            TextButton(
+                onClick = onDelete,
+                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
+            ) {
+                Text(
+                    text = if (isVi) "Xóa" else "Del",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
+            Switch(
+                checked = !isHidden,
+                onCheckedChange = { visible -> onToggleHide(!visible) }
+            )
+        }
     }
+}
+
+@Composable
+private fun EditCategoryDialog(
+    category: CategoryEntity,
+    existingExpenseGroups: List<String>,
+    isVi: Boolean,
+    onDismiss: () -> Unit,
+    onConfirm: (group: String, detail: String) -> Unit
+) {
+    var group by remember(category.id) { mutableStateOf(category.groupName) }
+    var detail by remember(category.id) { mutableStateOf(category.detailName) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (isVi) "Sửa danh mục" else "Edit category") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (!category.isIncome && existingExpenseGroups.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        existingExpenseGroups.forEach { existing ->
+                            FilterChip(
+                                selected = group == existing,
+                                onClick = { group = existing },
+                                label = { Text(existing) }
+                            )
+                        }
+                    }
+                }
+                OutlinedTextField(
+                    value = group,
+                    onValueChange = { group = it },
+                    label = {
+                        Text(
+                            if (category.isIncome) {
+                                if (isVi) "Nhóm thu nhập" else "Income group"
+                            } else {
+                                if (isVi) "Nhóm chi tiêu (Cấp 1)" else "Expense group (Level 1)"
+                            }
+                        )
+                    },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = detail,
+                    onValueChange = { detail = it },
+                    label = {
+                        Text(
+                            if (category.isIncome) {
+                                if (isVi) "Tên nguồn thu" else "Income name"
+                            } else {
+                                if (isVi) "Tên chi tiết (Cấp 2)" else "Detail name (Level 2)"
+                            }
+                        )
+                    },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            val cleanGroup = group.trim()
+            val cleanDetail = detail.trim()
+            Button(
+                onClick = { onConfirm(cleanGroup, cleanDetail) },
+                enabled = cleanGroup.isNotEmpty() && cleanDetail.isNotEmpty()
+            ) {
+                Text(if (isVi) "Lưu" else "Save")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(if (isVi) "Hủy" else "Cancel")
+            }
+        }
+    )
 }
 
 @Composable

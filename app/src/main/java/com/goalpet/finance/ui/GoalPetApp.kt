@@ -375,6 +375,8 @@ fun GoalPetApp(
                                 isVi = isVi,
                                 onBack = { navController.popBackStack() },
                                 onAddCategory = { grp, det, isInc -> viewModel.addCategory(grp, det, isInc) },
+                                onUpdateCategory = { id, grp, det -> viewModel.updateCategory(id, grp, det) },
+                                onDeleteCategory = { id -> viewModel.deleteCategory(id) },
                                 onToggleHide = { id, hidden -> viewModel.toggleHideCategory(id, hidden) }
                             )
                         }
