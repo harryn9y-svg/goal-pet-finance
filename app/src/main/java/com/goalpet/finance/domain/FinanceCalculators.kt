@@ -137,11 +137,20 @@ data class ParsedQuickTransaction(
     val isUncertain: Boolean,
     val note: String,
     val fromWalletId: String? = null,
-    val toWalletId: String? = null
+    val toWalletId: String? = null,
+    val isPlanned: Boolean = true
 )
 
 private val HALF_MILLION_REGEX = Regex("""(\d+)\s*(?:tr|triệu|trieu)\s*(?:rưỡi|ruoi)""", RegexOption.IGNORE_CASE)
 private val HALF_THOUSAND_REGEX = Regex("""(\d+)\s*(?:k|nghìn|nghin|ngàn|ngan)\s*(?:rưỡi|ruoi)""", RegexOption.IGNORE_CASE)
+private val COMPOUND_MILLION_REGEX = Regex(
+    """(\d+)\s*(?:tr|triệu|trieu)\s*(\d{1,3})(?!\d|[.,]\d|\s*(?:tr|triệu|trieu))(?:\s*(k|nghìn|nghin|ngàn|ngan))?""",
+    RegexOption.IGNORE_CASE
+)
+private val COMPOUND_THOUSAND_REGEX = Regex(
+    """(\d+)\s*(?:k|nghìn|nghin|ngàn|ngan)\s*(\d{1,3})(?!\d|[.,]\d|\s*(?:tr|triệu|trieu|k|nghìn|nghin|ngàn|ngan))(?:\s*(?:đồng|dong|đ|d))?""",
+    RegexOption.IGNORE_CASE
+)
 private val THOUSANDS_SEPARATED_REGEX = Regex("""^\d{1,3}(?:[.,]\d{3})+$""")
 private val AMOUNT_REGEX = Regex(
     """(\d{1,3}(?:[.,]\d{3})+|\d+(?:[.,]\d+)?)\s*(tr|triệu|trieu|k|nghìn|nghin|ngàn|ngan|vnđ|vnd|đồng|dong|đ|d)?""",
@@ -166,6 +175,39 @@ private fun parseAmountFromLower(lower: String): Long? {
         val base = halfThousandMatch.groupValues[1].toLongOrNull()
         return base?.let { it * 1_000L + 500L }?.takeIf { it > 0L }
     }
+    val compoundMillion = COMPOUND_MILLION_REGEX.find(lower)
+    if (compoundMillion != null) {
+        val major = compoundMillion.groupValues[1].toLongOrNull()
+        val subStr = compoundMillion.groupValues[2]
+        val sub = subStr.toLongOrNull()
+        val subUnit = compoundMillion.groupValues[3]
+        if (major != null && sub != null) {
+            val extra = if (subUnit.isNotEmpty()) {
+                sub * 1_000L
+            } else {
+                when (subStr.length) {
+                    1 -> sub * 100_000L
+                    2 -> sub * 10_000L
+                    else -> sub * 1_000L
+                }
+            }
+            return (major * 1_000_000L + extra).takeIf { it > 0L }
+        }
+    }
+    val compoundThousand = COMPOUND_THOUSAND_REGEX.find(lower)
+    if (compoundThousand != null) {
+        val major = compoundThousand.groupValues[1].toLongOrNull()
+        val subStr = compoundThousand.groupValues[2]
+        val sub = subStr.toLongOrNull()
+        if (major != null && sub != null) {
+            val extra = when (subStr.length) {
+                1 -> sub * 100L
+                2 -> sub * 10L
+                else -> sub
+            }
+            return (major * 1_000L + extra).takeIf { it > 0L }
+        }
+    }
     return AMOUNT_REGEX.find(lower)?.let { match ->
         val rawNum = match.groupValues[1]
         val unit = match.groupValues[2].lowercase(Locale.ROOT)
@@ -181,6 +223,24 @@ private fun parseAmountFromLower(lower: String): Long? {
             rawNum.replace(',', '.').toDoubleOrNull()
         } ?: return@let null
         (base * multiplier).roundToLong().takeIf { v -> v > 0L }
+    }
+}
+
+private fun extractFallbackDetail(trimmed: String): String {
+    val withoutAmount = trimmed
+        .replace(SEGMENT_AMOUNT_ANCHOR_REGEX, " ")
+        .replace(
+            Regex(
+                """\b(hết|het|mất|mat|giá|gia|khoảng|khoang|tầm|tam|ngoài dự kiến|ngoai du kien|ngoài dự tính|ngoai du tinh|phát sinh|phat sinh|đột xuất|dot xuat|đã dự tính|da du tinh|trong dự tính|trong du tinh|unexpected|unplanned|planned)\b""",
+                RegexOption.IGNORE_CASE
+            ),
+            " "
+        )
+        .replace(Regex("""\s+"""), " ")
+        .trim(' ', ',', ';', '.', '-', '•')
+    if (withoutAmount.isBlank()) return ""
+    return withoutAmount.replaceFirstChar { ch ->
+        if (ch.isLowerCase()) ch.titlecase(Locale("vi", "VN")) else ch.toString()
     }
 }
 
@@ -294,6 +354,11 @@ fun parseQuickTransaction(
         )
     }
 
+    val isUnexpected = listOf(
+        "ngoai du kien", "ngoai du tinh", "khong du tinh", "phat sinh",
+        "dot xuat", "bat ngo", "unexpected", "unplanned"
+    ).any { normalized.contains(it) }
+
     val matchedCategory: Pair<String, String>? = when {
         lower.contains("ăn sáng") || lower.contains("an sang") || lower.contains("breakfast") -> "Ăn uống" to "Ăn sáng"
         lower.contains("ăn trưa") || lower.contains("an trua") || lower.contains("lunch") -> "Ăn uống" to "Ăn trưa"
@@ -307,6 +372,9 @@ fun parseQuickTransaction(
         lower.contains("điện") || lower.contains("dien") || lower.contains("electric") -> "Nhà ở" to "Điện"
         lower.contains("nước") || lower.contains("nuoc") || lower.contains("water") -> "Nhà ở" to "Nước"
         lower.contains("internet") || lower.contains("wifi") -> "Nhà ở" to "Internet"
+        lower.contains("quần áo") || lower.contains("quan ao") || lower.contains("giày") || lower.contains("giay") -> "Mua sắm" to "Quần áo"
+        lower.contains("mỹ phẩm") || lower.contains("my pham") -> "Mua sắm" to "Mỹ phẩm"
+        lower.contains("gia dụng") || lower.contains("gia dung") || lower.contains("siêu thị") || lower.contains("sieu thi") -> "Mua sắm" to "Đồ gia dụng"
         lower.contains("thuốc") || lower.contains("thuoc") || lower.contains("medicine") -> "Sức khỏe" to "Thuốc"
         lower.contains("khám") || lower.contains("kham") || lower.contains("doctor") -> "Sức khỏe" to "Khám bệnh"
         lower.contains("sách") || lower.contains("sach") || lower.contains("book") -> "Giáo dục" to "Sách"
@@ -314,19 +382,23 @@ fun parseQuickTransaction(
         else -> null
     }
 
+    val resolvedGroup = matchedCategory?.first ?: "Khác"
+    val resolvedDetail = matchedCategory?.second ?: extractFallbackDetail(trimmed)
+
     return ParsedQuickTransaction(
         type = TransactionType.EXPENSE,
         amount = amount,
         walletId = AppDatabase.SPENDING_WALLET_ID,
-        categoryGroup = matchedCategory?.first ?: "Ăn uống",
-        categoryDetail = matchedCategory?.second ?: "",
+        categoryGroup = resolvedGroup,
+        categoryDetail = resolvedDetail,
         isUncertain = amount == null || matchedCategory == null,
-        note = trimmed
+        note = trimmed,
+        isPlanned = !isUnexpected
     )
 }
 
 private val SEGMENT_AMOUNT_ANCHOR_REGEX = Regex(
-    """(?:\d+\s*(?:tr|triệu|trieu|k|nghìn|nghin|ngàn|ngan)\s*(?:rưỡi|ruoi)|(?:\d{1,3}(?:[.,]\d{3})+|\d+(?:[.,]\d+)?)\s*(?:tr|triệu|trieu|k|nghìn|nghin|ngàn|ngan|vnđ|vnd|đồng|dong|đ|d)?)""",
+    """(?:\d+\s*(?:tr|triệu|trieu)\s*(?:rưỡi|ruoi)|\d+\s*(?:k|nghìn|nghin|ngàn|ngan)\s*(?:rưỡi|ruoi)|\d+\s*(?:tr|triệu|trieu)\s*\d{1,3}(?!\d|[.,]\d|\s*(?:tr|triệu|trieu))(?:\s*(?:k|nghìn|nghin|ngàn|ngan))?|\d+\s*(?:k|nghìn|nghin|ngàn|ngan)\s*\d{1,3}(?!\d|[.,]\d|\s*(?:tr|triệu|trieu|k|nghìn|nghin|ngàn|ngan))(?:\s*(?:đồng|dong|đ|d))?|(?:\d{1,3}(?:[.,]\d{3})+|\d+(?:[.,]\d+)?)\s*(?:tr|triệu|trieu|k|nghìn|nghin|ngàn|ngan|vnđ|vnd|đồng|dong|đ|d)?)""",
     RegexOption.IGNORE_CASE
 )
 

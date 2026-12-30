@@ -237,6 +237,41 @@ class FinanceDomainTest {
     }
 
     @Test
+    fun quickParser_parsesCompoundVietnameseShorthandAndUnknownCategoryAndPlannedFlag() {
+        val hamsterList = com.goalpet.finance.domain.parseQuickTransactionList("mua hamster hết 1 triệu 2")
+        assertEquals(1, hamsterList.size)
+        val hamster = hamsterList.first()
+        assertEquals(TransactionType.EXPENSE, hamster.type)
+        assertEquals(1_200_000L, hamster.amount)
+        assertEquals("Khác", hamster.categoryGroup)
+        assertEquals("Mua hamster", hamster.categoryDetail)
+        assertTrue(hamster.isPlanned)
+        assertTrue(hamster.isUncertain)
+
+        assertEquals(1_200_000L, parseQuickTransaction("mua hamster 1tr2")?.amount)
+        assertEquals(1_200_000L, parseQuickTransaction("mua hamster 1 triệu 200 nghìn")?.amount)
+        assertEquals(1_250_000L, parseQuickTransaction("mua hamster 1 triệu 25")?.amount)
+        assertEquals(1_050_000L, parseQuickTransaction("mua hamster 1 triệu 50 nghìn")?.amount)
+        assertEquals(15_500L, parseQuickTransaction("ăn sáng 15k5")?.amount)
+        assertEquals(15_500L, parseQuickTransaction("ăn sáng 15 nghìn 5")?.amount)
+        assertEquals(15_500L, parseQuickTransaction("ăn sáng 15 nghìn 500")?.amount)
+
+        val unexpected = parseQuickTransaction("mua hamster hết 1 triệu 2 ngoài dự kiến")
+        assertNotNull(unexpected)
+        assertEquals(1_200_000L, unexpected!!.amount)
+        assertEquals("Khác", unexpected.categoryGroup)
+        assertEquals("Mua hamster", unexpected.categoryDetail)
+        assertFalse(unexpected.isPlanned)
+
+        val multiCompound = com.goalpet.finance.domain.parseQuickTransactionList(
+            "mua hamster hết 1 triệu 2 cà phê 35k5"
+        )
+        assertEquals(2, multiCompound.size)
+        assertEquals(1_200_000L, multiCompound[0].amount)
+        assertEquals(35_500L, multiCompound[1].amount)
+    }
+
+    @Test
     fun pinHashing_isDeterministicWithSameSaltAndDiffersOtherwise() {
         val h1 = com.goalpet.finance.data.AppPreferences.hashPin("1234", "saltA")
         val h2 = com.goalpet.finance.data.AppPreferences.hashPin("1234", "saltA")

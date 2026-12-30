@@ -413,7 +413,7 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
                     walletId = expenseWalletId,
                     categoryGroup = item.categoryGroup,
                     categoryDetail = item.categoryDetail.ifBlank { item.categoryGroup },
-                    isPlanned = true,
+                    isPlanned = item.isPlanned,
                     note = item.note,
                     timestamp = timestamp
                 )

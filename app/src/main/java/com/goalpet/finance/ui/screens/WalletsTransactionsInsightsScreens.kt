@@ -763,8 +763,9 @@ fun AddTransactionScreen(
     val nonMainWallets = remember(activeWallets) { activeWallets.filter { it.id != AppDatabase.MAIN_WALLET_ID } }
 
     val expenseGroups = remember(dbCategories) {
-        dbCategories.filter { !it.isIncome }.map { it.groupName }.distinct()
+        val base = dbCategories.filter { !it.isIncome }.map { it.groupName }.distinct()
             .ifEmpty { listOf("Ăn uống", "Di chuyển", "Nhà ở", "Mua sắm", "Giải trí", "Sức khỏe", "Giáo dục") }
+        if ("Khác" in base) base else base + "Khác"
     }
     val incomeDetails = remember(dbCategories) {
         dbCategories.filter { it.isIncome }.map { it.detailName }.distinct()
@@ -811,6 +812,7 @@ fun AddTransactionScreen(
     val parsed = parsedList.firstOrNull()
     val isBatchMode = parsedList.size >= 2
     var deselectedIndices by remember(quickInput) { mutableStateOf(emptySet<Int>()) }
+    var unplannedOverrideIndices by remember(quickInput) { mutableStateOf(emptyMap<Int, Boolean>()) }
     var appendNextVoice by remember { mutableStateOf(false) }
 
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -835,7 +837,8 @@ fun AddTransactionScreen(
                 }
             } else {
                 categoryGroup = p.categoryGroup
-                if (p.categoryDetail.isNotBlank()) categoryDetail = p.categoryDetail
+                categoryDetail = p.categoryDetail
+                isPlanned = p.isPlanned
             }
             note = p.note
         }
@@ -998,7 +1001,11 @@ fun AddTransactionScreen(
                     }
 
                     if (isBatchMode) {
-                        val selectedItems = parsedList.filterIndexed { idx, item ->
+                        val effectiveList = parsedList.mapIndexed { idx, item ->
+                            val planned = unplannedOverrideIndices[idx] ?: item.isPlanned
+                            if (planned == item.isPlanned) item else item.copy(isPlanned = planned)
+                        }
+                        val selectedItems = effectiveList.filterIndexed { idx, item ->
                             idx !in deselectedIndices && (item.amount ?: 0L) > 0L
                         }
                         val ext = LocalAppExtendedColors.current
@@ -1019,7 +1026,7 @@ fun AddTransactionScreen(
                                 Text(if (s.isEnglish) "+ Speak more" else "+ Đọc thêm")
                             }
                         }
-                        parsedList.forEachIndexed { idx, item ->
+                        effectiveList.forEachIndexed { idx, item ->
                             val checked = idx !in deselectedIndices
                             val isInc = item.type == TransactionType.INCOME
                             val isTrf = item.type == TransactionType.TRANSFER
@@ -1061,21 +1068,51 @@ fun AddTransactionScreen(
                                             overflow = TextOverflow.Ellipsis
                                         )
                                     }
-                                    val prefix = when {
-                                        isInc -> "+"
-                                        isTrf -> "⇄"
-                                        else -> "-"
-                                    }
-                                    Text(
-                                        text = item.amount?.let { "$prefix${formatMoney(it, currency)}" } ?: "?",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        color = when {
-                                            isInc -> MaterialTheme.colorScheme.primary
-                                            isTrf -> MaterialTheme.colorScheme.secondary
-                                            else -> ext.expenseAccent
+                                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        val prefix = when {
+                                            isInc -> "+"
+                                            isTrf -> "⇄"
+                                            else -> "-"
                                         }
-                                    )
+                                        Text(
+                                            text = item.amount?.let { "$prefix${formatMoney(it, currency)}" } ?: "?",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = when {
+                                                isInc -> MaterialTheme.colorScheme.primary
+                                                isTrf -> MaterialTheme.colorScheme.secondary
+                                                else -> ext.expenseAccent
+                                            }
+                                        )
+                                        if (item.type == TransactionType.EXPENSE) {
+                                            Surface(
+                                                onClick = {
+                                                    unplannedOverrideIndices = unplannedOverrideIndices + (idx to !item.isPlanned)
+                                                },
+                                                shape = RoundedCornerShape(8.dp),
+                                                color = if (item.isPlanned) {
+                                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
+                                                } else {
+                                                    MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.85f)
+                                                }
+                                            ) {
+                                                Text(
+                                                    text = if (item.isPlanned) {
+                                                        if (s.isEnglish) "Planned" else "Dự tính"
+                                                    } else {
+                                                        if (s.isEnglish) "Unexpected" else "Phát sinh"
+                                                    },
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = if (item.isPlanned) {
+                                                        MaterialTheme.colorScheme.onPrimaryContainer
+                                                    } else {
+                                                        MaterialTheme.colorScheme.onErrorContainer
+                                                    },
+                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                                )
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
