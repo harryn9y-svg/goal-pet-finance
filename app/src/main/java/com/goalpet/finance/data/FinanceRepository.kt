@@ -928,6 +928,15 @@ class FinanceRepository(private val db: AppDatabase) {
         return LedgerResult.Success("Đã xóa hạn mức chi tiêu.")
     }
 
+    /** Quick Reset: deletes all transactions and resets every wallet balance to 0 while preserving custom categories, wallets, goals, and settings. */
+    suspend fun resetWalletsAndTransactions(): LedgerResult {
+        db.withTransaction {
+            txDao.deleteAll()
+            walletDao.resetAllBalancesToZero()
+        }
+        return LedgerResult.Success("Đã xóa toàn bộ giao dịch và đưa số dư tất cả ví về 0đ.")
+    }
+
     /** Emergency Reset: clears all tables in FK-safe order then re-seeds default wallets & categories. */
     suspend fun clearAllLocalData(): LedgerResult {
         db.withTransaction {

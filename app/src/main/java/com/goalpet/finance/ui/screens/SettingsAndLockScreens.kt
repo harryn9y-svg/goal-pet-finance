@@ -871,6 +871,126 @@ fun SettingsScreen(
             }
         }
 
+        // Quick Data Reset Section
+        var showResetWalletsDialog by remember { mutableStateOf(false) }
+        var showWipeAllDialog by remember { mutableStateOf(false) }
+
+        Card(shape = RoundedCornerShape(18.dp)) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = if (isVi) "Đặt lại dữ liệu nhanh" else "Quick Data Reset",
+                    style = MaterialTheme.typography.titleMedium
+                )
+                Text(
+                    text = if (isVi) {
+                        "Xóa nhanh lịch sử giao dịch và đưa số dư ví về 0đ, hoặc đặt lại toàn bộ ứng dụng như mới."
+                    } else {
+                        "Quickly clear transactions and zero all wallet balances, or wipe all local data back to defaults."
+                    },
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedButton(
+                    onClick = { showResetWalletsDialog = true },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text(
+                        if (isVi) "🧹 Đưa số dư ví về 0đ & xóa giao dịch"
+                        else "🧹 Zero all wallets & clear transactions"
+                    )
+                }
+                OutlinedButton(
+                    onClick = { showWipeAllDialog = true },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(
+                        contentColor = MaterialTheme.colorScheme.error
+                    )
+                ) {
+                    Text(
+                        if (isVi) "⚠️ Xóa toàn bộ dữ liệu (Đặt lại như mới)"
+                        else "⚠️ Wipe all local data (Factory reset)"
+                    )
+                }
+            }
+        }
+
+        if (showResetWalletsDialog) {
+            AlertDialog(
+                onDismissRequest = { showResetWalletsDialog = false },
+                title = {
+                    Text(if (isVi) "Đưa ví về 0đ & xóa giao dịch?" else "Zero wallets & clear transactions?")
+                },
+                text = {
+                    Text(
+                        if (isVi) {
+                            "Toàn bộ lịch sử giao dịch sẽ bị xóa và số dư tất cả các ví sẽ về 0đ. Danh mục, ví tùy chỉnh, mục tiêu và cài đặt của bạn vẫn được giữ nguyên."
+                        } else {
+                            "All transactions will be deleted and all wallet balances will be set to 0. Your custom categories, wallets, goals, and settings will be preserved."
+                        }
+                    )
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            showResetWalletsDialog = false
+                            viewModel.resetWalletsAndTransactions()
+                        }
+                    ) {
+                        Text(if (isVi) "Xác nhận xóa" else "Confirm")
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showResetWalletsDialog = false }) {
+                        Text(if (isVi) "Hủy" else "Cancel")
+                    }
+                }
+            )
+        }
+
+        if (showWipeAllDialog) {
+            AlertDialog(
+                onDismissRequest = { showWipeAllDialog = false },
+                title = {
+                    Text(if (isVi) "Xóa toàn bộ dữ liệu?" else "Wipe all local data?")
+                },
+                text = {
+                    Text(
+                        if (isVi) {
+                            "Xóa sạch tất cả ví tùy chỉnh, mục tiêu, giao dịch, hạn mức và danh mục tự tạo, đưa ứng dụng về trạng thái mặc định ban đầu. Không thể hoàn tác."
+                        } else {
+                            "Permanently delete all custom wallets, goals, transactions, budgets, and custom categories, restoring default state. This cannot be undone."
+                        }
+                    )
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            showWipeAllDialog = false
+                            viewModel.resetAllLocalData()
+                        },
+                        colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.error,
+                            contentColor = MaterialTheme.colorScheme.onError
+                        )
+                    ) {
+                        Text(if (isVi) "Xóa toàn bộ" else "Wipe all")
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showWipeAllDialog = false }) {
+                        Text(if (isVi) "Hủy" else "Cancel")
+                    }
+                }
+            )
+        }
+
         // Local-first Privacy Section
         Card(shape = RoundedCornerShape(18.dp)) {
             Column(

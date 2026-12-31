@@ -36,6 +36,9 @@ interface WalletDao {
     @Query("UPDATE wallets SET name = :name WHERE id = :id")
     suspend fun updateName(id: String, name: String)
 
+    @Query("UPDATE wallets SET balance = 0")
+    suspend fun resetAllBalancesToZero()
+
     @Query("DELETE FROM wallets")
     suspend fun deleteAll()
 }

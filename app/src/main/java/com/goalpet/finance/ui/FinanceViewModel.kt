@@ -261,6 +261,16 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
         )
     }
 
+    fun resetWalletsAndTransactions() = viewModelScope.launch {
+        handle(repo.resetWalletsAndTransactions())
+        com.goalpet.finance.widget.WidgetUpdater.refreshAll(getApplication())
+    }
+
+    fun resetAllLocalData() = viewModelScope.launch {
+        handle(repo.clearAllLocalData())
+        com.goalpet.finance.widget.WidgetUpdater.refreshAll(getApplication())
+    }
+
     fun emergencyResetAllData() = viewModelScope.launch {
         repo.clearAllLocalData()
         prefs.clearPin()
