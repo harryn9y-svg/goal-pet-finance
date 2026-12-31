@@ -1989,57 +1989,49 @@ fun AddTransactionScreen(
                             }
                         }
 
-                        // Planned vs Unexpected segmented switch (Expense only)
+                        // Planned vs Unexpected pills (matching Wallet & Date pill style)
                         if (txType == TransactionType.EXPENSE) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Text(
                                     text = if (s.isEnglish) "Plan" else "Dự tính",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
-                                Surface(
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = MaterialTheme.colorScheme.surfaceVariant,
-                                    modifier = Modifier.width(216.dp)
+                                Row(
+                                    modifier = Modifier.weight(1f),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End)
                                 ) {
-                                    Row(
-                                        modifier = Modifier.padding(3.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                    Surface(
+                                        onClick = { isPlanned = true },
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = if (isPlanned) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+                                        border = BorderStroke(1.dp, if (isPlanned) MaterialTheme.colorScheme.primary else Color.Transparent)
                                     ) {
-                                        Surface(
-                                            onClick = { isPlanned = true },
-                                            shape = RoundedCornerShape(9.dp),
-                                            color = if (isPlanned) MaterialTheme.colorScheme.primary else Color.Transparent,
-                                            modifier = Modifier.weight(1f)
-                                        ) {
-                                            Box(Modifier.padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
-                                                Text(
-                                                    text = if (s.isEnglish) "✓ Planned" else "✓ Đã dự tính",
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    color = if (isPlanned) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
-                                                )
-                                            }
-                                        }
-                                        Surface(
-                                            onClick = { isPlanned = false },
-                                            shape = RoundedCornerShape(9.dp),
-                                            color = if (!isPlanned) ext.expenseAccent else Color.Transparent,
-                                            modifier = Modifier.weight(1f)
-                                        ) {
-                                            Box(Modifier.padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
-                                                Text(
-                                                    text = if (s.isEnglish) "⚡ Unexpected" else "⚡ Phát sinh",
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    color = if (!isPlanned) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
-                                                )
-                                            }
-                                        }
+                                        Text(
+                                            text = if (s.isEnglish) "✓ Planned" else "✓ Đã dự tính",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = if (isPlanned) FontWeight.SemiBold else FontWeight.Normal,
+                                            color = if (isPlanned) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                        )
+                                    }
+                                    Surface(
+                                        onClick = { isPlanned = false },
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = if (!isPlanned) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceVariant,
+                                        border = BorderStroke(1.dp, if (!isPlanned) ext.expenseAccent else Color.Transparent)
+                                    ) {
+                                        Text(
+                                            text = if (s.isEnglish) "⚡ Unexpected" else "⚡ Phát sinh",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = if (!isPlanned) FontWeight.SemiBold else FontWeight.Normal,
+                                            color = if (!isPlanned) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurface,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                        )
                                     }
                                 }
                             }
