@@ -13,23 +13,29 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
@@ -52,8 +58,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.goalpet.finance.data.local.AppDatabase
@@ -742,6 +751,23 @@ fun InsightsScreen(
     }
 }
 
+private fun categoryGroupIcon(groupName: String): String {
+    val g = groupName.trim().lowercase()
+    return when {
+        g.contains("ăn") || g.contains("uống") || g.contains("food") -> "🍜"
+        g.contains("di chuyển") || g.contains("xăng") || g.contains("transport") -> "⛽"
+        g.contains("nhà") || g.contains("housing") || g.contains("home") -> "🏠"
+        g.contains("mua sắm") || g.contains("shopping") -> "🛍️"
+        g.contains("giải trí") || g.contains("entertain") -> "🎬"
+        g.contains("sức khỏe") || g.contains("health") -> "💊"
+        g.contains("giáo dục") || g.contains("học") || g.contains("edu") -> "📚"
+        g.contains("thú cưng") || g.contains("pet") -> "🐾"
+        g.contains("khác") || g.contains("other") -> "✨"
+        else -> "🏷️"
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AddTransactionScreen(
     viewModel: FinanceViewModel,
@@ -751,6 +777,7 @@ fun AddTransactionScreen(
 ) {
     val s = LocalAppStrings.current
     val currency = LocalAppCurrency.current
+    val ext = LocalAppExtendedColors.current
     val wallets by viewModel.wallets.collectAsState()
     val transactions by viewModel.transactions.collectAsState()
     val dbCategories by viewModel.categories.collectAsState()
@@ -777,7 +804,8 @@ fun AddTransactionScreen(
     var amountText by remember { mutableStateOf(existingTx?.amount?.toString() ?: "") }
     var selectedExpenseWalletId by remember { mutableStateOf(existingTx?.walletId ?: AppDatabase.SPENDING_WALLET_ID) }
     var categoryGroup by remember { mutableStateOf(existingTx?.categoryGroup?.ifBlank { expenseGroups.first() } ?: expenseGroups.first()) }
-    var categoryDetail by remember { mutableStateOf(existingTx?.categoryDetail ?: "Ăn sáng") }
+    var categoryDetail by remember { mutableStateOf(existingTx?.categoryDetail ?: "") }
+    var showCustomDetail by remember { mutableStateOf(false) }
     var isPlanned by remember { mutableStateOf(existingTx?.isPlanned ?: true) }
     var note by remember { mutableStateOf(existingTx?.note ?: "") }
     var selectedDaysAgo by remember(editTxId) { mutableStateOf<Int?>(if (isEditMode) null else 0) }
@@ -797,7 +825,7 @@ fun AddTransactionScreen(
             amountText = tx.amount.toString()
             if (tx.walletId != null) selectedExpenseWalletId = tx.walletId
             if (tx.categoryGroup.isNotBlank()) categoryGroup = tx.categoryGroup
-            if (tx.categoryDetail.isNotBlank()) categoryDetail = tx.categoryDetail
+            categoryDetail = tx.categoryDetail
             isPlanned = tx.isPlanned
             note = tx.note
             transferFromMain = tx.fromWalletId == AppDatabase.MAIN_WALLET_ID
@@ -810,10 +838,22 @@ fun AddTransactionScreen(
         com.goalpet.finance.domain.parseQuickTransactionList(quickInput, activeWallets, dbCategories)
     }
     val parsed = parsedList.firstOrNull()
-    val isBatchMode = parsedList.size >= 2
+    val isBatchMode = !isEditMode && parsedList.size >= 2
     var deselectedIndices by remember(quickInput) { mutableStateOf(emptySet<Int>()) }
     var unplannedOverrideIndices by remember(quickInput) { mutableStateOf(emptyMap<Int, Boolean>()) }
     var appendNextVoice by remember { mutableStateOf(false) }
+
+    val effectiveBatchList = remember(parsedList, unplannedOverrideIndices) {
+        parsedList.mapIndexed { idx, item ->
+            val planned = unplannedOverrideIndices[idx] ?: item.isPlanned
+            if (planned == item.isPlanned) item else item.copy(isPlanned = planned)
+        }
+    }
+    val selectedBatchItems = remember(effectiveBatchList, deselectedIndices) {
+        effectiveBatchList.filterIndexed { idx, item ->
+            idx !in deselectedIndices && (item.amount ?: 0L) > 0L
+        }
+    }
 
     val context = androidx.compose.ui.platform.LocalContext.current
     var voiceError by remember { mutableStateOf<String?>(null) }
@@ -835,10 +875,14 @@ fun AddTransactionScreen(
                 if (subId != null && nonMainWallets.any { it.id == subId }) {
                     selectedSubWalletId = subId
                 }
+            } else if (p.type == TransactionType.INCOME) {
+                if (p.categoryDetail.isNotBlank()) categoryDetail = p.categoryDetail
             } else {
                 categoryGroup = p.categoryGroup
                 categoryDetail = p.categoryDetail
                 isPlanned = p.isPlanned
+                val groupDetails = dbCategories.filter { !it.isIncome && it.groupName == p.categoryGroup }.map { it.detailName }
+                showCustomDetail = p.categoryDetail.isNotBlank() && groupDetails.none { it.equals(p.categoryDetail, ignoreCase = true) }
             }
             note = p.note
         }
@@ -928,88 +972,263 @@ fun AddTransactionScreen(
         }
     }
 
+    val typeAccent = when (txType) {
+        TransactionType.EXPENSE -> ext.expenseAccent
+        TransactionType.INCOME -> MaterialTheme.colorScheme.primary
+        TransactionType.TRANSFER -> MaterialTheme.colorScheme.secondary
+    }
+
+    fun resolveChosenTimestamp(): Long = when (val d = selectedDaysAgo) {
+        null -> existingTx?.timestamp ?: System.currentTimeMillis()
+        0 -> System.currentTimeMillis()
+        else -> LocalDate.now().minusDays(d.toLong())
+            .atTime(12, 0)
+            .atZone(ZoneId.systemDefault())
+            .toInstant()
+            .toEpochMilli()
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+            .imePadding()
     ) {
+        // 1. Compact Sticky Top Bar with Segmented Switcher
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            TextButton(onClick = onDismiss) { Text(s.close) }
-            Text(
-                text = if (isEditMode) (if (s.isEnglish) "Edit Transaction" else "Sửa giao dịch") else s.addTxTitle,
-                style = MaterialTheme.typography.titleMedium
-            )
-            Spacer(Modifier.width(48.dp))
-        }
+            Surface(
+                onClick = onDismiss,
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier.size(38.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Text("✕", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                }
+            }
 
-        // Natural Language Quick Entry + Single / Batch Voice Input (shown when creating new)
-        if (!isEditMode) {
-            Card(shape = RoundedCornerShape(16.dp)) {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (isEditMode) {
+                Text(
+                    text = if (s.isEnglish) "Edit Transaction" else "Sửa giao dịch",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f),
+                    textAlign = TextAlign.Center
+                )
+                Spacer(Modifier.size(38.dp))
+            } else {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    modifier = Modifier.weight(1f)
+                ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(3.dp),
+                        horizontalArrangement = Arrangement.spacedBy(3.dp)
                     ) {
-                        Text(s.quickNlpTitle, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-                        Text(
-                            text = if (s.isEnglish) "Speak 1 item or a list" else "Đọc 1 món hoặc cả list",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        OutlinedTextField(
-                            value = quickInput,
-                            onValueChange = { applyQuickInput(it) },
-                            placeholder = { Text(s.quickNlpPlaceholder) },
-                            maxLines = 3,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Surface(
-                            onClick = { launchSpeech(append = false) },
-                            modifier = Modifier.size(52.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer,
-                            shape = RoundedCornerShape(14.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                ThemeAdaptiveIcon(
-                                    type = AppIconType.MIC,
-                                    selected = true,
-                                    size = 24.dp,
-                                    tint = MaterialTheme.colorScheme.onPrimaryContainer
-                                )
+                        listOf(
+                            TransactionType.EXPENSE to s.filterExpense,
+                            TransactionType.INCOME to s.filterIncome,
+                            TransactionType.TRANSFER to s.filterTransfer
+                        ).forEach { (type, label) ->
+                            val selected = txType == type
+                            val tabColor = when (type) {
+                                TransactionType.EXPENSE -> ext.expenseAccent
+                                TransactionType.INCOME -> MaterialTheme.colorScheme.primary
+                                TransactionType.TRANSFER -> MaterialTheme.colorScheme.secondary
+                            }
+                            Surface(
+                                onClick = {
+                                    txType = type
+                                    if (type == TransactionType.INCOME && categoryDetail !in incomeDetails) {
+                                        categoryDetail = incomeDetails.first()
+                                    } else if (type == TransactionType.EXPENSE && categoryDetail in incomeDetails) {
+                                        categoryDetail = ""
+                                    }
+                                },
+                                shape = RoundedCornerShape(13.dp),
+                                color = if (selected) MaterialTheme.colorScheme.surface else Color.Transparent,
+                                shadowElevation = if (selected) 1.dp else 0.dp,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Box(
+                                    modifier = Modifier.padding(vertical = 8.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (selected) tabColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             }
                         }
                     }
-                    voiceError?.let { err ->
-                        Text(
-                            text = err,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.error
-                        )
-                    }
+                }
 
-                    if (isBatchMode) {
-                        val effectiveList = parsedList.mapIndexed { idx, item ->
-                            val planned = unplannedOverrideIndices[idx] ?: item.isPlanned
-                            if (planned == item.isPlanned) item else item.copy(isPlanned = planned)
+                Surface(
+                    onClick = {
+                        quickInput = ""
+                        voiceError = null
+                        amountText = ""
+                        categoryDetail = ""
+                        showCustomDetail = false
+                        isPlanned = true
+                        note = ""
+                    },
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier.size(38.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text("↺", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        }
+
+        // 2. Scrollable Body
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            // Integrated Voice / Quick NLP Pill (create mode)
+            if (!isEditMode) {
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(horizontal = 4.dp, vertical = 6.dp)
+                            ) {
+                                if (quickInput.isEmpty()) {
+                                    Text(
+                                        text = if (s.isEnglish) "Speak or type: coffee 5, transfer 500k..."
+                                        else "Nói hoặc gõ: ăn sáng 35k, mua hamster 1tr2...",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                BasicTextField(
+                                    value = quickInput,
+                                    onValueChange = { applyQuickInput(it) },
+                                    textStyle = MaterialTheme.typography.bodyMedium.copy(
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    ),
+                                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                                    maxLines = 3,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                            Surface(
+                                onClick = { launchSpeech(append = false) },
+                                modifier = Modifier.size(42.dp),
+                                color = MaterialTheme.colorScheme.primary,
+                                shape = RoundedCornerShape(13.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    ThemeAdaptiveIcon(
+                                        type = AppIconType.MIC,
+                                        selected = true,
+                                        size = 20.dp,
+                                        tint = MaterialTheme.colorScheme.onPrimary
+                                    )
+                                }
+                            }
                         }
-                        val selectedItems = effectiveList.filterIndexed { idx, item ->
-                            idx !in deselectedIndices && (item.amount ?: 0L) > 0L
+
+                        voiceError?.let { err ->
+                            Text(
+                                text = err,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.error
+                            )
                         }
-                        val ext = LocalAppExtendedColors.current
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+
+                        if (!isBatchMode) {
+                            parsed?.let { p ->
+                                val feedbackBg = if (p.type == TransactionType.TRANSFER) {
+                                    MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f)
+                                } else if (p.isUncertain) {
+                                    MaterialTheme.colorScheme.surfaceVariant
+                                } else {
+                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+                                }
+                                val feedbackFg = if (p.type == TransactionType.TRANSFER) {
+                                    MaterialTheme.colorScheme.onSecondaryContainer
+                                } else if (p.isUncertain) {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                } else {
+                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = feedbackBg,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    val catSummary = if (p.categoryDetail.isNotBlank()) "${p.categoryGroup} → ${p.categoryDetail}" else p.categoryGroup
+                                    val plannedTag = if (p.type == TransactionType.EXPENSE && !p.isPlanned) {
+                                        if (s.isEnglish) " • ⚡ Unexpected" else " • ⚡ Phát sinh"
+                                    } else ""
+                                    Text(
+                                        text = if (p.amount == null) {
+                                            s.quickNlpUncertain
+                                        } else {
+                                            "✓ ${p.amount.let { formatMoney(it, currency) }} • $catSummary$plannedTag"
+                                        },
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = feedbackFg,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (isBatchMode) {
+                // Focused Batch Voice Review Card
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -1018,21 +1237,32 @@ fun AddTransactionScreen(
                             Text(
                                 text = if (s.isEnglish) "Detected list (${parsedList.size} items)"
                                 else "Đã tách danh sách (${parsedList.size} giao dịch)",
-                                style = MaterialTheme.typography.labelMedium,
+                                style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.primary
                             )
-                            TextButton(onClick = { launchSpeech(append = true) }) {
-                                Text(if (s.isEnglish) "+ Speak more" else "+ Đọc thêm")
+                            Surface(
+                                onClick = { launchSpeech(append = true) },
+                                shape = RoundedCornerShape(10.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer
+                            ) {
+                                Text(
+                                    text = if (s.isEnglish) "+ Speak more" else "+ Đọc thêm",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                )
                             }
                         }
-                        effectiveList.forEachIndexed { idx, item ->
+
+                        effectiveBatchList.forEachIndexed { idx, item ->
                             val checked = idx !in deselectedIndices
                             val isInc = item.type == TransactionType.INCOME
                             val isTrf = item.type == TransactionType.TRANSFER
                             Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                                shape = RoundedCornerShape(14.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clickable {
@@ -1042,7 +1272,7 @@ fun AddTransactionScreen(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                                        .padding(horizontal = 8.dp, vertical = 8.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
@@ -1054,7 +1284,7 @@ fun AddTransactionScreen(
                                     )
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
-                                            text = item.categoryDetail.ifBlank { item.note },
+                                            text = item.categoryDetail.ifBlank { item.categoryGroup },
                                             style = MaterialTheme.typography.bodyMedium,
                                             fontWeight = FontWeight.SemiBold,
                                             maxLines = 1,
@@ -1062,13 +1292,13 @@ fun AddTransactionScreen(
                                         )
                                         Text(
                                             text = "${item.categoryGroup} • ${item.note}",
-                                            style = MaterialTheme.typography.labelMedium,
+                                            style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
                                     }
-                                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                         val prefix = when {
                                             isInc -> "+"
                                             isTrf -> "⇄"
@@ -1076,7 +1306,7 @@ fun AddTransactionScreen(
                                         }
                                         Text(
                                             text = item.amount?.let { "$prefix${formatMoney(it, currency)}" } ?: "?",
-                                            style = MaterialTheme.typography.titleMedium,
+                                            style = MaterialTheme.typography.titleSmall,
                                             fontWeight = FontWeight.Bold,
                                             color = when {
                                                 isInc -> MaterialTheme.colorScheme.primary
@@ -1091,16 +1321,16 @@ fun AddTransactionScreen(
                                                 },
                                                 shape = RoundedCornerShape(8.dp),
                                                 color = if (item.isPlanned) {
-                                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
+                                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.75f)
                                                 } else {
                                                     MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.85f)
                                                 }
                                             ) {
                                                 Text(
                                                     text = if (item.isPlanned) {
-                                                        if (s.isEnglish) "Planned" else "Dự tính"
+                                                        if (s.isEnglish) "✓ Planned" else "✓ Dự tính"
                                                     } else {
-                                                        if (s.isEnglish) "Unexpected" else "Phát sinh"
+                                                        if (s.isEnglish) "⚡ Unexpected" else "⚡ Phát sinh"
                                                     },
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = if (item.isPlanned) {
@@ -1108,7 +1338,7 @@ fun AddTransactionScreen(
                                                     } else {
                                                         MaterialTheme.colorScheme.onErrorContainer
                                                     },
-                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                                                 )
                                             }
                                         }
@@ -1116,327 +1346,775 @@ fun AddTransactionScreen(
                                 }
                             }
                         }
+                    }
+                }
+            } else {
+                // Single-Item Form
+
+                // Hero Amount Card
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = when (txType) {
+                                    TransactionType.EXPENSE -> if (s.isEnglish) "Expense amount" else "Số tiền chi tiêu"
+                                    TransactionType.INCOME -> if (s.isEnglish) "Income amount" else "Số tiền thu nhập"
+                                    TransactionType.TRANSFER -> if (s.isEnglish) "Transfer amount" else "Số tiền chuyển ví"
+                                },
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            if (amountText.isNotEmpty()) {
+                                Text(
+                                    text = if (s.isEnglish) "Clear" else "Xóa số",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.clickable { amountText = "" }
+                                )
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.Bottom,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Box(modifier = Modifier.weight(1f)) {
+                                if (amountText.isEmpty()) {
+                                    Text(
+                                        text = "0",
+                                        style = MaterialTheme.typography.headlineLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        color = typeAccent.copy(alpha = 0.3f)
+                                    )
+                                }
+                                BasicTextField(
+                                    value = amountText,
+                                    onValueChange = { amountText = it.filter(Char::isDigit).take(12) },
+                                    textStyle = MaterialTheme.typography.headlineLarge.copy(
+                                        fontWeight = FontWeight.Bold,
+                                        color = typeAccent
+                                    ),
+                                    cursorBrush = SolidColor(typeAccent),
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                            Text(
+                                text = currency.symbol,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(bottom = 4.dp)
+                            )
+                        }
+
+                        val parsedAmt = amountText.toLongOrNull() ?: 0L
+                        if (parsedAmt > 0L) {
+                            Text(
+                                text = formatMoney(parsedAmt, currency),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = typeAccent
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            listOf(20_000L to "+20k", 50_000L to "+50k", 100_000L to "+100k", 500_000L to "+500k").forEach { (delta, label) ->
+                                Surface(
+                                    onClick = {
+                                        val current = amountText.toLongOrNull() ?: 0L
+                                        amountText = (current + delta).toString()
+                                    },
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = MaterialTheme.colorScheme.surfaceVariant
+                                ) {
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Type-Specific Card
+                when (txType) {
+                    TransactionType.EXPENSE -> {
+                        val level2Details = remember(dbCategories, categoryGroup) {
+                            dbCategories
+                                .filter { !it.isIncome && it.groupName == categoryGroup }
+                                .map { it.detailName }
+                                .distinct()
+                        }
+
+                        Surface(
+                            shape = RoundedCornerShape(20.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = if (s.isEnglish) "Expense Category" else "Danh mục chi tiêu",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Surface(
+                                        shape = RoundedCornerShape(999.dp),
+                                        color = MaterialTheme.colorScheme.primaryContainer
+                                    ) {
+                                        val badgeText = if (categoryDetail.isNotBlank()) {
+                                            "$categoryGroup → $categoryDetail"
+                                        } else {
+                                            categoryGroup
+                                        }
+                                        Text(
+                                            text = badgeText,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                        )
+                                    }
+                                }
+
+                                // Level 1 4-column grid
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    expenseGroups.chunked(4).forEach { rowGroups ->
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            rowGroups.forEach { g ->
+                                                val selected = categoryGroup == g
+                                                Surface(
+                                                    onClick = {
+                                                        categoryGroup = g
+                                                        // Level 2 is optional: clear detail when switching Level 1
+                                                        categoryDetail = ""
+                                                        showCustomDetail = false
+                                                    },
+                                                    shape = RoundedCornerShape(14.dp),
+                                                    color = if (selected) {
+                                                        MaterialTheme.colorScheme.primaryContainer
+                                                    } else {
+                                                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
+                                                    },
+                                                    border = BorderStroke(
+                                                        width = if (selected) 1.5.dp else 1.dp,
+                                                        color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent
+                                                    ),
+                                                    modifier = Modifier.weight(1f)
+                                                ) {
+                                                    Column(
+                                                        modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp),
+                                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                                                    ) {
+                                                        Text(categoryGroupIcon(g), style = MaterialTheme.typography.titleMedium)
+                                                        Text(
+                                                            text = g,
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                                            color = if (selected) {
+                                                                MaterialTheme.colorScheme.onPrimaryContainer
+                                                            } else {
+                                                                MaterialTheme.colorScheme.onSurface
+                                                            },
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis,
+                                                            textAlign = TextAlign.Center
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                            repeat(4 - rowGroups.size) {
+                                                Spacer(Modifier.weight(1f))
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // Level 2 Sub-category Tinted Box (Optional)
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(10.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = if (s.isEnglish) "Level 2 • $categoryGroup (optional)"
+                                                else "Cấp 2 • $categoryGroup (không bắt buộc)",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                            Text(
+                                                text = if (showCustomDetail) {
+                                                    if (s.isEnglish) "Done" else "Ẩn ô nhập"
+                                                } else {
+                                                    if (s.isEnglish) "✎ Custom" else "✎ Nhập riêng"
+                                                },
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.clickable { showCustomDetail = !showCustomDetail }
+                                            )
+                                        }
+
+                                        if (level2Details.isNotEmpty()) {
+                                            FlowRow(
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                level2Details.forEach { det ->
+                                                    val sel = categoryDetail.equals(det, ignoreCase = true)
+                                                    Surface(
+                                                        onClick = {
+                                                            // Tap again to deselect (Level 2 optional)
+                                                            categoryDetail = if (sel) "" else det
+                                                            showCustomDetail = false
+                                                        },
+                                                        shape = RoundedCornerShape(12.dp),
+                                                        color = if (sel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
+                                                        border = BorderStroke(
+                                                            1.dp,
+                                                            if (sel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+                                                        )
+                                                    ) {
+                                                        Text(
+                                                            text = det,
+                                                            style = MaterialTheme.typography.labelMedium,
+                                                            fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal,
+                                                            color = if (sel) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+
+                                        if (showCustomDetail) {
+                                            OutlinedTextField(
+                                                value = categoryDetail,
+                                                onValueChange = { categoryDetail = it },
+                                                placeholder = {
+                                                    Text(
+                                                        if (s.isEnglish) "Custom detail (e.g. Hamster, Gift)"
+                                                        else "Nhập chi tiết riêng (VD: Mua hamster, Quà sinh nhật)"
+                                                    )
+                                                },
+                                                singleLine = true,
+                                                modifier = Modifier.fillMaxWidth()
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    TransactionType.INCOME -> {
+                        Surface(
+                            shape = RoundedCornerShape(20.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = if (s.isEnglish) "Income source" else "Nguồn thu nhập",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Text(
+                                        text = if (s.isEnglish) "→ 🏦 Main Wallet" else "Vào 🏦 Ví chính",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    incomeDetails.forEach { inc ->
+                                        val sel = categoryDetail == inc
+                                        Surface(
+                                            onClick = { categoryDetail = inc },
+                                            shape = RoundedCornerShape(12.dp),
+                                            color = if (sel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant
+                                        ) {
+                                            Text(
+                                                text = inc,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = if (sel) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    TransactionType.TRANSFER -> {
+                        val subWallet = nonMainWallets.find { it.id == selectedSubWalletId } ?: nonMainWallets.firstOrNull()
+                        val mainLabel = if (s.isEnglish) "🏦 Main Wallet" else "🏦 Ví chính"
+                        val subLabel = subWallet?.let { "${it.icon} ${it.name}" } ?: (if (s.isEnglish) "Sub Wallet" else "Ví nhỏ")
+
+                        Surface(
+                            shape = RoundedCornerShape(20.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = if (s.isEnglish) "Transfer flow" else "Luồng chuyển ví",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Surface(
+                                        onClick = { transferFromMain = !transferFromMain },
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = MaterialTheme.colorScheme.secondaryContainer
+                                    ) {
+                                        Text(
+                                            text = if (s.isEnglish) "⇄ Swap" else "⇄ Đảo chiều",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                        )
+                                    }
+                                }
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Surface(
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = MaterialTheme.colorScheme.surfaceVariant,
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.padding(10.dp),
+                                            horizontalAlignment = Alignment.CenterHorizontally
+                                        ) {
+                                            Text(
+                                                text = if (s.isEnglish) "From" else "Từ ví",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                            Text(
+                                                text = if (transferFromMain) mainLabel else subLabel,
+                                                style = MaterialTheme.typography.labelLarge,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                    Text("→", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.secondary)
+                                    Surface(
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.padding(10.dp),
+                                            horizontalAlignment = Alignment.CenterHorizontally
+                                        ) {
+                                            Text(
+                                                text = if (s.isEnglish) "To" else "Đến ví",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSecondaryContainer
+                                            )
+                                            Text(
+                                                text = if (transferFromMain) subLabel else mainLabel,
+                                                style = MaterialTheme.typography.labelLarge,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                }
+
+                                Text(
+                                    text = s.pickSubWalletLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    nonMainWallets.forEach { w ->
+                                        val sel = selectedSubWalletId == w.id
+                                        Surface(
+                                            onClick = { selectedSubWalletId = w.id },
+                                            shape = RoundedCornerShape(12.dp),
+                                            color = if (sel) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.surfaceVariant
+                                        ) {
+                                            Text(
+                                                text = "${w.icon} ${w.name}",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal,
+                                                color = if (sel) MaterialTheme.colorScheme.onSecondary else MaterialTheme.colorScheme.onSurface,
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Compact Metadata Card (Wallet + Date + Planned + Note)
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        if (txType == TransactionType.EXPENSE) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = if (s.isEnglish) "Wallet" else "Ví trừ tiền",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Row(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End)
+                                ) {
+                                    expenseWallets.forEach { w ->
+                                        val sel = selectedExpenseWalletId == w.id
+                                        Surface(
+                                            onClick = { selectedExpenseWalletId = w.id },
+                                            shape = RoundedCornerShape(10.dp),
+                                            color = if (sel) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+                                            border = BorderStroke(1.dp, if (sel) MaterialTheme.colorScheme.primary else Color.Transparent)
+                                        ) {
+                                            Text(
+                                                text = "${w.icon} ${w.name}",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = if (sel) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Date row
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = if (s.isEnglish) "Date" else "Ngày",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Row(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End)
+                            ) {
+                                listOf(
+                                    0 to (if (s.isEnglish) "Today" else "Hôm nay"),
+                                    1 to (if (s.isEnglish) "Yesterday" else "Hôm qua"),
+                                    2 to (if (s.isEnglish) "2 days" else "2 ngày"),
+                                    7 to (if (s.isEnglish) "1 week" else "1 tuần")
+                                ).forEach { (d, label) ->
+                                    val sel = selectedDaysAgo == d
+                                    Surface(
+                                        onClick = { selectedDaysAgo = d },
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = if (sel) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant
+                                    ) {
+                                        Text(
+                                            text = label,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = if (sel) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        // Planned vs Unexpected segmented switch (Expense only)
+                        if (txType == TransactionType.EXPENSE) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = if (s.isEnglish) "Plan" else "Dự tính",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = MaterialTheme.colorScheme.surfaceVariant,
+                                    modifier = Modifier.width(216.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(3.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                    ) {
+                                        Surface(
+                                            onClick = { isPlanned = true },
+                                            shape = RoundedCornerShape(9.dp),
+                                            color = if (isPlanned) MaterialTheme.colorScheme.primary else Color.Transparent,
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Box(Modifier.padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
+                                                Text(
+                                                    text = if (s.isEnglish) "✓ Planned" else "✓ Đã dự tính",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = if (isPlanned) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                        }
+                                        Surface(
+                                            onClick = { isPlanned = false },
+                                            shape = RoundedCornerShape(9.dp),
+                                            color = if (!isPlanned) ext.expenseAccent else Color.Transparent,
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Box(Modifier.padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
+                                                Text(
+                                                    text = if (s.isEnglish) "⚡ Unexpected" else "⚡ Phát sinh",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = if (!isPlanned) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+
+                        // Note input
+                        Box(modifier = Modifier.fillMaxWidth()) {
+                            if (note.isEmpty()) {
+                                Text(
+                                    text = if (s.isEnglish) "Add a note (optional)..." else "Ghi chú thêm (tùy chọn)...",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                                )
+                            }
+                            BasicTextField(
+                                value = note,
+                                onValueChange = { note = it },
+                                textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),
+                                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(8.dp))
+        }
+
+        // 3. Sticky Bottom CTA Bar
+        Surface(
+            color = MaterialTheme.colorScheme.surface,
+            shadowElevation = 6.dp,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                ) {
+                    if (isBatchMode) {
+                        val totalSelected = selectedBatchItems.sumOf { it.amount ?: 0L }
                         Button(
                             onClick = {
-                                val chosenTimestamp = if (selectedDaysAgo == null || selectedDaysAgo == 0) {
-                                    System.currentTimeMillis()
-                                } else {
-                                    LocalDate.now().minusDays(selectedDaysAgo!!.toLong())
-                                        .atTime(12, 0)
-                                        .atZone(ZoneId.systemDefault())
-                                        .toInstant()
-                                        .toEpochMilli()
-                                }
                                 viewModel.recordBatchTransactions(
-                                    items = selectedItems,
+                                    items = selectedBatchItems,
                                     expenseWalletId = selectedExpenseWalletId,
-                                    timestamp = chosenTimestamp,
+                                    timestamp = resolveChosenTimestamp(),
                                     onSuccess = onDismiss
                                 )
                             },
-                            enabled = selectedItems.isNotEmpty(),
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(12.dp)
+                            enabled = selectedBatchItems.isNotEmpty(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(50.dp),
+                            shape = RoundedCornerShape(16.dp)
                         ) {
-                            val totalSelected = selectedItems.sumOf { it.amount ?: 0L }
                             Text(
-                                if (s.isEnglish) "Save all (${selectedItems.size}) • ${formatMoney(totalSelected, currency)}"
-                                else "Lưu tất cả (${selectedItems.size}) • ${formatMoney(totalSelected, currency)}"
+                                text = if (s.isEnglish) "Save all (${selectedBatchItems.size}) • ${formatMoney(totalSelected, currency)}"
+                                else "Lưu tất cả (${selectedBatchItems.size}) • ${formatMoney(totalSelected, currency)}",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold
                             )
                         }
                     } else {
-                        parsed?.let { p ->
-                            Text(
-                                text = if (p.isUncertain) s.quickNlpUncertain
-                                else "${s.quickNlpParsedPrefix}: ${p.type.name} • ${p.amount?.let { formatMoney(it, currency) } ?: "?"} • ${p.categoryGroup} → ${p.categoryDetail}",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = if (p.isUncertain) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary
-                            )
+                        val amt = amountText.toLongOrNull() ?: 0L
+                        val amtSuffix = if (amt > 0L) " • ${formatMoney(amt, currency)}" else ""
+                        val ctaText = when {
+                            isEditMode -> (if (s.isEnglish) "Save Changes" else "Lưu thay đổi") + amtSuffix
+                            txType == TransactionType.EXPENSE -> (if (s.isEnglish) "Save Expense" else "Lưu chi tiêu") + amtSuffix
+                            txType == TransactionType.INCOME -> (if (s.isEnglish) "Save Income" else "Lưu thu nhập") + amtSuffix
+                            else -> (if (s.isEnglish) "Save Transfer" else "Lưu chuyển ví") + amtSuffix
                         }
-                    }
-                }
-            }
-        }
-
-        if (!isEditMode) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                listOf(
-                    TransactionType.EXPENSE to s.filterExpense,
-                    TransactionType.INCOME to s.filterIncome,
-                    TransactionType.TRANSFER to s.filterTransfer
-                ).forEach { (type, label) ->
-                    FilterChip(
-                        selected = txType == type,
-                        onClick = {
-                            txType = type
-                            if (type == TransactionType.INCOME && categoryDetail !in incomeDetails) {
-                                categoryDetail = incomeDetails.first()
-                            } else if (type == TransactionType.EXPENSE && categoryDetail in incomeDetails) {
-                                categoryDetail = dbCategories.firstOrNull { !it.isIncome && it.groupName == categoryGroup }?.detailName ?: "Ăn sáng"
-                            }
-                        },
-                        label = { Text(label) },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-            }
-        }
-
-        OutlinedTextField(
-            value = amountText,
-            onValueChange = { amountText = it.filter(Char::isDigit) },
-            label = { Text("${s.amountVndLabel} (${currency.code}) *") },
-            supportingText = {
-                val parsedAmt = amountText.toLongOrNull() ?: 0L
-                if (parsedAmt > 0L) {
-                    Text(
-                        text = formatMoney(parsedAmt, currency),
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-            },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth()
-        )
-
-        // Quick Amount Chips (+50k, +100k, +200k, +500k)
-        Row(
-            modifier = Modifier.horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            listOf(50_000L to "+50k", 100_000L to "+100k", 200_000L to "+200k", 500_000L to "+500k").forEach { (delta, label) ->
-                FilterChip(
-                    selected = false,
-                    onClick = {
-                        val current = amountText.toLongOrNull() ?: 0L
-                        amountText = (current + delta).toString()
-                    },
-                    label = { Text(label) }
-                )
-            }
-        }
-
-        // Date Selector Chips
-        Row(
-            modifier = Modifier.horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            listOf(
-                0 to (if (s.isEnglish) "Today" else "Hôm nay"),
-                1 to (if (s.isEnglish) "Yesterday" else "Hôm qua"),
-                2 to (if (s.isEnglish) "2 days ago" else "2 ngày trước"),
-                7 to (if (s.isEnglish) "1 week ago" else "1 tuần trước")
-            ).forEach { (d, label) ->
-                FilterChip(
-                    selected = selectedDaysAgo == d,
-                    onClick = { selectedDaysAgo = d },
-                    label = { Text(label) }
-                )
-            }
-        }
-
-        when (txType) {
-            TransactionType.EXPENSE -> {
-                Text(if (s.isEnglish) "Wallet:" else "Ví chi tiêu:", style = MaterialTheme.typography.labelMedium)
-                Row(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    expenseWallets.forEach { w ->
-                        FilterChip(
-                            selected = selectedExpenseWalletId == w.id,
-                            onClick = { selectedExpenseWalletId = w.id },
-                            label = { Text("${w.icon} ${w.name}") }
-                        )
-                    }
-                }
-                Text(
-                    text = if (s.isEnglish) "Category (Level 1)" else "Danh mục cấp 1 (Nhóm chi tiêu):",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Row(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    expenseGroups.forEach { g ->
-                        FilterChip(
-                            selected = categoryGroup == g,
+                        Button(
                             onClick = {
-                                categoryGroup = g
-                                val firstDetail = dbCategories.firstOrNull { !it.isIncome && it.groupName == g }?.detailName
-                                if (firstDetail != null) categoryDetail = firstDetail
+                                val chosenTimestamp = resolveChosenTimestamp()
+                                if (existingTx != null) {
+                                    val fromId = if (txType == TransactionType.TRANSFER) {
+                                        if (transferFromMain) AppDatabase.MAIN_WALLET_ID else selectedSubWalletId
+                                    } else null
+                                    val toId = if (txType == TransactionType.TRANSFER) {
+                                        if (transferFromMain) selectedSubWalletId else AppDatabase.MAIN_WALLET_ID
+                                    } else null
+                                    val wId = when (txType) {
+                                        TransactionType.INCOME -> AppDatabase.MAIN_WALLET_ID
+                                        TransactionType.EXPENSE -> selectedExpenseWalletId
+                                        TransactionType.TRANSFER -> null
+                                    }
+                                    viewModel.updateTransaction(
+                                        txId = existingTx.id,
+                                        newAmount = amt,
+                                        newWalletId = wId,
+                                        newFromWalletId = fromId,
+                                        newToWalletId = toId,
+                                        newGroup = if (txType == TransactionType.INCOME) "Thu nhập" else categoryGroup,
+                                        newDetail = categoryDetail,
+                                        newIsPlanned = isPlanned,
+                                        newNote = note,
+                                        newTimestamp = chosenTimestamp,
+                                        onSuccess = onDismiss
+                                    )
+                                } else {
+                                    when (txType) {
+                                        TransactionType.INCOME -> viewModel.recordIncome(amt, categoryDetail, note, chosenTimestamp, onDismiss)
+                                        TransactionType.EXPENSE -> viewModel.recordExpense(
+                                            amount = amt,
+                                            walletId = selectedExpenseWalletId,
+                                            group = categoryGroup,
+                                            detail = categoryDetail,
+                                            isPlanned = isPlanned,
+                                            note = note,
+                                            timestamp = chosenTimestamp,
+                                            onSuccess = onDismiss
+                                        )
+                                        TransactionType.TRANSFER -> {
+                                            val fromId = if (transferFromMain) AppDatabase.MAIN_WALLET_ID else selectedSubWalletId
+                                            val toId = if (transferFromMain) selectedSubWalletId else AppDatabase.MAIN_WALLET_ID
+                                            viewModel.recordTransfer(amt, fromId, toId, note, chosenTimestamp, onDismiss)
+                                        }
+                                    }
+                                }
                             },
-                            label = { Text(g) }
-                        )
-                    }
-                }
-                val level2Details = remember(dbCategories, categoryGroup) {
-                    dbCategories
-                        .filter { !it.isIncome && it.groupName == categoryGroup }
-                        .map { it.detailName }
-                        .distinct()
-                }
-                if (level2Details.isNotEmpty()) {
-                    Text(
-                        text = if (s.isEnglish) "Sub-category (Level 2)" else "Danh mục cấp 2 (Chi tiết):",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Row(
-                        modifier = Modifier.horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        level2Details.forEach { det ->
-                            FilterChip(
-                                selected = categoryDetail.equals(det, ignoreCase = true),
-                                onClick = { categoryDetail = det },
-                                label = { Text(det) }
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = typeAccent,
+                                contentColor = Color.White
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(50.dp),
+                            shape = RoundedCornerShape(16.dp)
+                        ) {
+                            Text(
+                                text = ctaText,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold
                             )
                         }
                     }
                 }
-                OutlinedTextField(
-                    value = categoryDetail,
-                    onValueChange = { categoryDetail = it },
-                    label = { Text(s.categoryDetailLabel) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    FilterChip(
-                        selected = isPlanned,
-                        onClick = { isPlanned = true },
-                        label = { Text(s.plannedChip) },
-                        modifier = Modifier.weight(1f)
-                    )
-                    FilterChip(
-                        selected = !isPlanned,
-                        onClick = { isPlanned = false },
-                        label = { Text(s.unexpectedChip) },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                Text(s.expenseWalletHint, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-
-            TransactionType.INCOME -> {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
-                    incomeDetails.forEach { inc ->
-                        FilterChip(
-                            selected = categoryDetail == inc,
-                            onClick = { categoryDetail = inc },
-                            label = { Text(inc) }
-                        )
-                    }
-                }
-                Text(s.incomeWalletHint, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-
-            TransactionType.TRANSFER -> {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    FilterChip(
-                        selected = transferFromMain,
-                        onClick = { transferFromMain = true },
-                        label = { Text(s.mainToSub) },
-                        modifier = Modifier.weight(1f)
-                    )
-                    FilterChip(
-                        selected = !transferFromMain,
-                        onClick = { transferFromMain = false },
-                        label = { Text(s.subToMain) },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                Text(s.pickSubWalletLabel, style = MaterialTheme.typography.labelMedium)
-                Row(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    nonMainWallets.forEach { w ->
-                        FilterChip(
-                            selected = selectedSubWalletId == w.id,
-                            onClick = { selectedSubWalletId = w.id },
-                            label = { Text("${w.icon} ${w.name}") }
-                        )
-                    }
-                }
-            }
-        }
-
-        OutlinedTextField(
-            value = note,
-            onValueChange = { note = it },
-            label = { Text(s.noteLabel) },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth()
-        )
-
-        Button(
-            onClick = {
-                val amt = amountText.toLongOrNull() ?: 0L
-                val chosenTimestamp = when (val d = selectedDaysAgo) {
-                    null -> existingTx?.timestamp ?: System.currentTimeMillis()
-                    0 -> System.currentTimeMillis()
-                    else -> LocalDate.now().minusDays(d.toLong())
-                        .atTime(12, 0)
-                        .atZone(ZoneId.systemDefault())
-                        .toInstant()
-                        .toEpochMilli()
-                }
-
-                if (existingTx != null) {
-                    val fromId = if (txType == TransactionType.TRANSFER) {
-                        if (transferFromMain) AppDatabase.MAIN_WALLET_ID else selectedSubWalletId
-                    } else null
-                    val toId = if (txType == TransactionType.TRANSFER) {
-                        if (transferFromMain) selectedSubWalletId else AppDatabase.MAIN_WALLET_ID
-                    } else null
-                    val wId = when (txType) {
-                        TransactionType.INCOME -> AppDatabase.MAIN_WALLET_ID
-                        TransactionType.EXPENSE -> selectedExpenseWalletId
-                        TransactionType.TRANSFER -> null
-                    }
-                    viewModel.updateTransaction(
-                        txId = existingTx.id,
-                        newAmount = amt,
-                        newWalletId = wId,
-                        newFromWalletId = fromId,
-                        newToWalletId = toId,
-                        newGroup = if (txType == TransactionType.INCOME) "Thu nhập" else categoryGroup,
-                        newDetail = categoryDetail,
-                        newIsPlanned = isPlanned,
-                        newNote = note,
-                        newTimestamp = chosenTimestamp,
-                        onSuccess = onDismiss
-                    )
-                } else {
-                    when (txType) {
-                        TransactionType.INCOME -> viewModel.recordIncome(amt, categoryDetail, note, chosenTimestamp, onDismiss)
-                        TransactionType.EXPENSE -> viewModel.recordExpense(
-                            amount = amt,
-                            walletId = selectedExpenseWalletId,
-                            group = categoryGroup,
-                            detail = categoryDetail,
-                            isPlanned = isPlanned,
-                            note = note,
-                            timestamp = chosenTimestamp,
-                            onSuccess = onDismiss
-                        )
-                        TransactionType.TRANSFER -> {
-                            val fromId = if (transferFromMain) AppDatabase.MAIN_WALLET_ID else selectedSubWalletId
-                            val toId = if (transferFromMain) selectedSubWalletId else AppDatabase.MAIN_WALLET_ID
-                            viewModel.recordTransfer(amt, fromId, toId, note, chosenTimestamp, onDismiss)
-                        }
-                    }
-                }
-            },
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(14.dp)
-        ) {
-            Text(if (isEditMode) (if (s.isEnglish) "Save Changes" else "Lưu thay đổi") else s.saveTxBtn)
         }
     }
 }
