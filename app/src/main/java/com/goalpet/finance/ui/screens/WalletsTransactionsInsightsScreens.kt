@@ -38,6 +38,9 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
@@ -47,6 +50,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -92,6 +96,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
+import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 
 private val txDateFmt: DateTimeFormatter = DateTimeFormatter.ofPattern("dd/MM/yyyy")
@@ -767,7 +772,7 @@ private fun categoryGroupIcon(groupName: String): String {
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun AddTransactionScreen(
     viewModel: FinanceViewModel,
@@ -799,6 +804,7 @@ fun AddTransactionScreen(
             .ifEmpty { listOf("Lương", "Thưởng", "Freelance", "Thu nhập khác") }
     }
 
+    val today = remember { LocalDate.now() }
     var quickInput by remember { mutableStateOf("") }
     var txType by remember { mutableStateOf(existingTx?.type ?: TransactionType.EXPENSE) }
     var amountText by remember { mutableStateOf(existingTx?.amount?.toString() ?: "") }
@@ -808,7 +814,15 @@ fun AddTransactionScreen(
     var showCustomDetail by remember { mutableStateOf(false) }
     var isPlanned by remember { mutableStateOf(existingTx?.isPlanned ?: true) }
     var note by remember { mutableStateOf(existingTx?.note ?: "") }
-    var selectedDaysAgo by remember(editTxId) { mutableStateOf<Int?>(if (isEditMode) null else 0) }
+    var selectedDate by remember(editTxId) {
+        mutableStateOf(
+            existingTx?.timestamp?.let {
+                Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalDate()
+            } ?: LocalDate.now()
+        )
+    }
+    var didChangeDate by remember(editTxId) { mutableStateOf(false) }
+    var showDatePicker by remember { mutableStateOf(false) }
     var transferFromMain by remember { mutableStateOf(existingTx?.fromWalletId == null || existingTx.fromWalletId == AppDatabase.MAIN_WALLET_ID) }
     var selectedSubWalletId by remember(editTxId) {
         val initialSub = when {
@@ -828,6 +842,8 @@ fun AddTransactionScreen(
             categoryDetail = tx.categoryDetail
             isPlanned = tx.isPlanned
             note = tx.note
+            selectedDate = Instant.ofEpochMilli(tx.timestamp).atZone(ZoneId.systemDefault()).toLocalDate()
+            didChangeDate = false
             transferFromMain = tx.fromWalletId == AppDatabase.MAIN_WALLET_ID
             val sub = if (transferFromMain) tx.toWalletId else tx.fromWalletId
             if (sub != null) selectedSubWalletId = sub
@@ -977,11 +993,20 @@ fun AddTransactionScreen(
         TransactionType.INCOME -> MaterialTheme.colorScheme.primary
         TransactionType.TRANSFER -> MaterialTheme.colorScheme.secondary
     }
+    val typeOnAccent = when (txType) {
+        TransactionType.EXPENSE -> Color.White
+        TransactionType.INCOME -> MaterialTheme.colorScheme.onPrimary
+        TransactionType.TRANSFER -> MaterialTheme.colorScheme.onSecondary
+    }
 
-    fun resolveChosenTimestamp(): Long = when (val d = selectedDaysAgo) {
-        null -> existingTx?.timestamp ?: System.currentTimeMillis()
-        0 -> System.currentTimeMillis()
-        else -> LocalDate.now().minusDays(d.toLong())
+    fun resolveChosenTimestamp(): Long {
+        if (isEditMode && !didChangeDate && existingTx != null) {
+            return existingTx.timestamp
+        }
+        if (selectedDate == LocalDate.now() && !isEditMode) {
+            return System.currentTimeMillis()
+        }
+        return selectedDate
             .atTime(12, 0)
             .atZone(ZoneId.systemDefault())
             .toInstant()
@@ -1085,6 +1110,8 @@ fun AddTransactionScreen(
                         categoryDetail = ""
                         showCustomDetail = false
                         isPlanned = true
+                        selectedDate = LocalDate.now()
+                        didChangeDate = false
                         note = ""
                     },
                     shape = CircleShape,
@@ -1110,13 +1137,13 @@ fun AddTransactionScreen(
             // Integrated Voice / Quick NLP Pill (create mode)
             if (!isEditMode) {
                 Surface(
-                    shape = RoundedCornerShape(18.dp),
+                    shape = RoundedCornerShape(20.dp),
                     color = MaterialTheme.colorScheme.surface,
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Row(
@@ -1359,7 +1386,7 @@ fun AddTransactionScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
-                        modifier = Modifier.padding(16.dp),
+                        modifier = Modifier.padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Row(
@@ -1388,7 +1415,7 @@ fun AddTransactionScreen(
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.Bottom,
+                            verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Box(modifier = Modifier.weight(1f)) {
@@ -1417,13 +1444,12 @@ fun AddTransactionScreen(
                                 text = currency.symbol,
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(bottom = 4.dp)
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
 
                         val parsedAmt = amountText.toLongOrNull() ?: 0L
-                        if (parsedAmt > 0L) {
+                        if (parsedAmt >= 1_000L) {
                             Text(
                                 text = formatMoney(parsedAmt, currency),
                                 style = MaterialTheme.typography.labelMedium,
@@ -1433,9 +1459,7 @@ fun AddTransactionScreen(
                         }
 
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
+                            modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             listOf(20_000L to "+20k", 50_000L to "+50k", 100_000L to "+100k", 500_000L to "+500k").forEach { (delta, label) ->
@@ -1445,14 +1469,19 @@ fun AddTransactionScreen(
                                         amountText = (current + delta).toString()
                                     },
                                     shape = RoundedCornerShape(12.dp),
-                                    color = MaterialTheme.colorScheme.surfaceVariant
+                                    color = MaterialTheme.colorScheme.surfaceVariant,
+                                    modifier = Modifier.weight(1f)
                                 ) {
-                                    Text(
-                                        text = label,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.SemiBold,
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                                    )
+                                    Box(
+                                        modifier = Modifier.padding(vertical = 7.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = label,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -1481,17 +1510,19 @@ fun AddTransactionScreen(
                             ) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
                                         text = if (s.isEnglish) "Expense Category" else "Danh mục chi tiêu",
                                         style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.SemiBold
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.weight(1f)
                                     )
                                     Surface(
                                         shape = RoundedCornerShape(999.dp),
-                                        color = MaterialTheme.colorScheme.primaryContainer
+                                        color = MaterialTheme.colorScheme.primaryContainer,
+                                        modifier = Modifier.weight(1f, fill = false)
                                     ) {
                                         val badgeText = if (categoryDetail.isNotBlank()) {
                                             "$categoryGroup → $categoryDetail"
@@ -1879,7 +1910,7 @@ fun AddTransactionScreen(
                             }
                         }
 
-                        // Date row
+                        // Date row: Hôm nay | Hôm qua | 📅 Chọn ngày (Calendar)
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
@@ -1890,31 +1921,70 @@ fun AddTransactionScreen(
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+                            val isToday = selectedDate == today
+                            val isYesterday = selectedDate == today.minusDays(1)
+                            val isCustomDate = !isToday && !isYesterday
+                            val customDateLabel = remember(selectedDate, s.isEnglish) {
+                                if (!isCustomDate) {
+                                    if (s.isEnglish) "📅 Pick date" else "📅 Chọn ngày"
+                                } else {
+                                    val pattern = if (selectedDate.year == today.year) "dd/MM" else "dd/MM/yyyy"
+                                    "📅 ${selectedDate.format(DateTimeFormatter.ofPattern(pattern))}"
+                                }
+                            }
                             Row(
                                 modifier = Modifier
                                     .weight(1f)
                                     .horizontalScroll(rememberScrollState()),
                                 horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End)
                             ) {
-                                listOf(
-                                    0 to (if (s.isEnglish) "Today" else "Hôm nay"),
-                                    1 to (if (s.isEnglish) "Yesterday" else "Hôm qua"),
-                                    2 to (if (s.isEnglish) "2 days" else "2 ngày"),
-                                    7 to (if (s.isEnglish) "1 week" else "1 tuần")
-                                ).forEach { (d, label) ->
-                                    val sel = selectedDaysAgo == d
-                                    Surface(
-                                        onClick = { selectedDaysAgo = d },
-                                        shape = RoundedCornerShape(10.dp),
-                                        color = if (sel) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant
-                                    ) {
-                                        Text(
-                                            text = label,
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = if (sel) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                                        )
-                                    }
+                                Surface(
+                                    onClick = {
+                                        selectedDate = today
+                                        didChangeDate = true
+                                    },
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = if (isToday) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+                                    border = BorderStroke(1.dp, if (isToday) MaterialTheme.colorScheme.primary else Color.Transparent)
+                                ) {
+                                    Text(
+                                        text = if (s.isEnglish) "Today" else "Hôm nay",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = if (isToday) FontWeight.SemiBold else FontWeight.Normal,
+                                        color = if (isToday) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                    )
+                                }
+                                Surface(
+                                    onClick = {
+                                        selectedDate = today.minusDays(1)
+                                        didChangeDate = true
+                                    },
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = if (isYesterday) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+                                    border = BorderStroke(1.dp, if (isYesterday) MaterialTheme.colorScheme.primary else Color.Transparent)
+                                ) {
+                                    Text(
+                                        text = if (s.isEnglish) "Yesterday" else "Hôm qua",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = if (isYesterday) FontWeight.SemiBold else FontWeight.Normal,
+                                        color = if (isYesterday) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                    )
+                                }
+                                Surface(
+                                    onClick = { showDatePicker = true },
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = if (isCustomDate) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+                                    border = BorderStroke(1.dp, if (isCustomDate) MaterialTheme.colorScheme.primary else Color.Transparent)
+                                ) {
+                                    Text(
+                                        text = customDateLabel,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = if (isCustomDate) FontWeight.SemiBold else FontWeight.Normal,
+                                        color = if (isCustomDate) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                    )
                                 }
                             }
                         }
@@ -2099,7 +2169,7 @@ fun AddTransactionScreen(
                             },
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = typeAccent,
-                                contentColor = Color.White
+                                contentColor = typeOnAccent
                             ),
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -2115,6 +2185,35 @@ fun AddTransactionScreen(
                     }
                 }
             }
+        }
+    }
+
+    if (showDatePicker) {
+        val datePickerState = rememberDatePickerState(
+            initialSelectedDateMillis = selectedDate.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+        )
+        DatePickerDialog(
+            onDismissRequest = { showDatePicker = false },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        datePickerState.selectedDateMillis?.let { millis ->
+                            selectedDate = Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate()
+                            didChangeDate = true
+                        }
+                        showDatePicker = false
+                    }
+                ) {
+                    Text(if (s.isEnglish) "OK" else "Chọn")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDatePicker = false }) {
+                    Text(if (s.isEnglish) "Cancel" else "Hủy")
+                }
+            }
+        ) {
+            DatePicker(state = datePickerState)
         }
     }
 }
